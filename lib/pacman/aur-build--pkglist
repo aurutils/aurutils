@@ -82,6 +82,12 @@ fi
 case $mode in
     pkglist)
         source /usr/share/makepkg/util/pkgbuild.sh
+
+        # makepkg only creates the debug package if there are debug symbols. As
+        # with `makepkg --install`, only print it if it exists (#1218)
+        if [[ ! -f $PKGDEST/$pkgbase-debug-$(get_full_version)-$(get_pkg_arch)$PKGEXT ]]; then
+            options+=('!debug')
+        fi
         print_all_package_names
         ;;
     srcinfo) 
