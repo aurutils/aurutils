@@ -1,0 +1,21 @@
+#!/bin/bash
+# Check that aur-build--pkglist only prints the debug package if it exists (#1218)
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+
+export AUR_ASROOT=1  # if the tests are run as root
+unset CARCH PKGDEST PKGEXT
+printf '%s\n' CARCH=x86_64 PKGEXT=.pkg.tar.zst 'OPTIONS=(strip debug)' >makepkg.conf
+
+# check PACKAGE...: compare with the packages in the current directory
+check() {
+    diff -u <(printf "$tmp/%s.pkg.tar.zst\n" "$@") <(aur build--pkglist --config makepkg.conf) || exit
+}
+
+printf '%s\n' pkgbase=base 'pkgname=(a b)' pkgver=1 pkgrel=1 'arch=(x86_64)' \
+    'package_a() { :; }' 'package_b() { arch=(any); }' >PKGBUILD
+check a-1-1-x86_64 b-1-1-any
+
+touch base-debug-1-1-x86_64.pkg.tar.zst
+check a-1-1-x86_64 b-1-1-any base-debug-1-1-x86_64
