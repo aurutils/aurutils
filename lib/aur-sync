@@ -269,7 +269,10 @@ trap 'trap_exit' EXIT
 
 if (( rotate )); then
     if { hash caesar && target=$(aur pkglist | shuf -n 1); } 2>/dev/null; then
-        exec bash -c "{ aur \"$argv0\" -c \"$target\" && repo-elephant | caesar 13; } 2>&1 | caesar 13"
+        # the target is taken from the package list, and must not be parsed
+        # by the shell or as an option
+        # shellcheck disable=SC2016
+        exec bash -c '{ aur "$1" -c -- "$2" && repo-elephant | caesar 13; } 2>&1 | caesar 13' bash "$argv0" "$target"
     else
         echo '?'; exit 16 # EBUSY
     fi
