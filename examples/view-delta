@@ -24,7 +24,7 @@ fi >&2
 # Show remaining targets in a concatenated fashion
 if (( ${#pkgbases[@]} )); then
     # Only print files in the git repository
-    find -L "${pkgbases[@]}" -prune -exec sh -c 'git -C {} ls-files -z | env -C {} xargs -0r realpath -z' \; |
+    find -L "${pkgbases[@]}" -prune -exec sh -c 'git -C "$1" ls-files -z | env -C "$1" xargs -0r realpath -z' sh {} \; |
         grep -Ezv '.SRCINFO|.gitignore' | xargs -0r bat --paging=always
 fi >&2
 
