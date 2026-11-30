@@ -411,7 +411,7 @@ if (( download )); then
     msg >&2 "Retrieving package files"
     aur fetch -S "${fetch_args[@]}" --discard - < "$tmp"/queue >&2
 else
-    xargs -a "$tmp"/queue stat >/dev/null || exit 2 # ensure all directories are available
+    xargs -a "$tmp"/queue stat -- >/dev/null || exit 2 # ensure all directories are available
 fi
 
 # Inspect package files. Build files are not processed before this point: the
