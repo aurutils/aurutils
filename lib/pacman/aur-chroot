@@ -206,11 +206,23 @@ case $AUR_PACMAN_AUTH in
 esac
 
 # bind mount file:// paths to container (#461)
-# required for update/build steps
+# required for update/build steps. Read-only: pacman only reads a
+# repository, and a build must not be able to change the packages and
+# database of the host. A repository that is also a CacheDir (aur(1)) is
+# left to arch-nspawn, which binds the first CacheDir read-write, for
+# pacman's downloads, and the others read-only.
+# pacman-conf prints every CacheDir ([options]) before the first Server.
+declare -A seen
 while read -r key _ value; do
     case $key=$value in
+        CacheDir=*)
+            seen[${value%/}/]=1 ;;
         Server=file://*)
-            bindmounts_rw+=("${value#file://}") ;;
+            value=${value#file://}
+            if [[ ! ${seen[${value%/}/]} ]]; then
+                seen[${value%/}/]=1
+                bindmounts_ro+=("$value")
+            fi ;;
     esac
 done < <(pacman-conf --config "$pacman_conf")
 wait "$!"

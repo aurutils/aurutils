@@ -262,9 +262,9 @@ as root.
 .SS Accessing a local repository
 To install packages from the local repository (for example, on
 dependency resolution with
-.BR "makepkg \-s" ,
+.BR "makepkg \-s" ),
 the container requires read access to the host directory where it is
-located. This is ensured through a (read-write)
+located. This is ensured through a read-only
 .IR "bind mount" .
 In particular, paths to
 .B file://
@@ -273,10 +273,20 @@ repositories are passed to
 and
 .B makechrootpkg
 with
-.BR \-\-bind
+.BR \-\-bind\-ro
 and
-.BR \-d ,
+.BR \-D ,
 respectively.
+.PP
+A repository that is also a
+.I CacheDir
+is mounted by
+.B arch\-nspawn
+instead: the first
+.I CacheDir
+read-write, the others read-only. A repository that is the first
+.I CacheDir
+can thus be modified by a build.
 .PP
 .
 .SS Security
@@ -290,8 +300,9 @@ the build user may run
 .BR pacman (8)
 as root inside the container;
 .IP \(bu 2
-.B file://
-repositories and the pacman cache of the host are mounted read-write;
+the pacman cache of the host (the first
+.IR CacheDir )
+is mounted read-write;
 .IP \(bu 2
 .B makechrootpkg
 sources the
