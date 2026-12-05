@@ -219,6 +219,12 @@ as follows:
     CleanMethod = KeepCurrent
 .EE
 .PP
+The repository path should not be the first
+.IR CacheDir ,
+which is writable by builds in an
+.BR aur\-chroot (1)
+container. Later entries are read-only there.
+.PP
 In addition,
 .B SigLevel
 should be set to

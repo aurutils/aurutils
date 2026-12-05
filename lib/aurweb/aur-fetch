@@ -224,7 +224,7 @@ for pkg in "${!packages[@]}"; do
     elif [[ ! -d $pkg/.git ]]; then
         # Check out files without attributes. Unlike attr.tree, --attr-source
         # is an error if it does not resolve (other object format).
-        git --attr-source="$git_empty_object" clone "$remote" "$pkg" || exit 1
+        git --attr-source="$git_empty_object" clone -- "$remote" "$pkg" || exit 1
         git_attr_tree "$pkg" || exit 1
 
         head=$(git -C "$pkg" rev-parse --verify HEAD)
