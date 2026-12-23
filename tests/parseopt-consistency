@@ -25,12 +25,37 @@ parse_loop() {
 ret=0
 have_optdump=(aur-build aur-chroot aur-fetch aur-pkglist aur-repo aur-repo-filter aur-srcver aur-sync aur-vercmp aur-view)
 for cmd in "${have_optdump[@]}"; do
-      aurcmd=$(find "${BASH_SOURCE%/*}/../lib" -name $cmd)
+      aurcmd=$(find "${BASH_SOURCE%/*}/../lib" -name "$cmd")
 
-      diff --color -U0 --label "$aurcmd Options" --label "$aurcmd Loop" \
+      diff --color -U0 --label "$aurcmd Loop" --label "$aurcmd Options" \
         <(bash --pretty-print -O extglob "$aurcmd" | parse_loop | sort) \
         <(AUR_DEBUG=1 command "$aurcmd" --dump-options 2>/dev/null | sort)
       ((ret|=$?))
+done
+
+# compare long options with the zsh completion. Hidden options (AUR_DEBUG) may
+# be missing from it.
+zsh_comp=${BASH_SOURCE%/*}/../completions/zsh/_aur
+export PERL5LIB=${BASH_SOURCE%/*}/../perl
+
+for cmd in "${have_optdump[@]}" aur-{depends,format,query,repo-parse,search}; do
+    aurcmd=$(find "${BASH_SOURCE%/*}/../lib" -name "$cmd")
+    offered=$(sed -n "/^_$cmd()/,/^}/p" "$zsh_comp")
+    if [[ $offered == *'$_aur_build_sync_args'* ]]; then
+        offered+=$(sed -n '/^_aur_build_sync_args=/,/^)/p' "$zsh_comp")
+    fi
+    # --option[description], --option=, {-o,--option}
+    offered=$(grep -oE -e '--[a-z-]+[=,}[]' <<<"$offered" | tr -d '=,}[' | sort -u)
+    known=$(AUR_DEBUG=1 "$aurcmd" --dump-options 2>/dev/null | grep -oE -e '^--[a-z-]+' | sort)
+    public=$(env -u AUR_DEBUG "$aurcmd" --dump-options | grep -oE -e '^--[a-z-]+' | sort)
+
+    unknown=$(comm -13 <(echo "$known") <(echo "$offered"))
+    missing=$(comm -23 <(echo "$public") <(echo "$offered"))
+    if [[ $unknown || $missing ]]; then
+        printf >&2 '%s: zsh completion: unknown: %s, missing: %s\n' \
+            "$cmd" "${unknown//$'\n'/ }" "${missing//$'\n'/ }"
+        ret=1
+    fi
 done
 
 exit $ret
