@@ -15,6 +15,10 @@ jobs:
       - name: Option parsing consistency
         run: tests/parseopt-consistency
 
+      - name: Options of the zsh completion
+        if: success() || failure() # Do not fail-fast
+        run: tests/completion-zsh
+
       - name: Shellcheck
         if: success() || failure() # Do not fail-fast
         run: make shellcheck

@@ -38,6 +38,7 @@ test: aur shellcheck
 # tests which use script paths directly
 	@tests/parseopt-consistency
 	@tests/completion-bash
+	@tests/completion-zsh
 
 # tests run with prove (1perl)
 	@$(MAKE) -C perl test
