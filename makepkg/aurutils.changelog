@@ -1,3 +1,86 @@
+## next
+
+* `aur-build`
+  + `--new`: a package that is built (e.g. with `--force`) replaces its
+    entry in the database
+  + `--pool`: mount the pool read-only with `--chroot`
+  + do not take a package for an unsupported architecture as existing
+  + exit 13 if the repository or pool directory is not writable
+  + remove the previous signature if a package is rebuilt without one
+  + accept relative paths for `--pacman-conf`, `--makepkg-conf`,
+    `--makepkg-gnupghome` and `--directory`
+
+* `aur-chroot`
+  + mount `file://` repositories read-only. Use `--bind-rw` if a build has
+    to write to a repository.
+  + always mount the first `CacheDir` read-write
+
+* `aur-fetch`
+  + `--discard`: also discard staged changes to tracked files
+  + exit 1 if a rebase, merge or cherry-pick is in progress (`--merge`,
+    `--rebase`, `--auto`)
+  + exit 1 if the path of `--results` is not valid
+  + keep the package list if the mirror is not available
+    (`AUR_FETCH_USE_MIRROR`)
+
+* `aur-graph`
+  + use the package of the same name for a dependency if its version
+    matches, then the first matching provider (was: last package read)
+  + a provider without a version does not fulfill a versioned dependency
+  + print a warning, not an error, if only providers are available and none
+    matches
+  + print `depends` of split packages for the packages which depend on them
+
+* `aur-pkglist`
+  + keep the previous list if decompression fails
+  + `--ttl`: check for a valid number, use the cached list if negative
+
+* `aur-query`, `aur-search`
+  + support search terms with a slash. Searches now use
+    `/rpc/v5/search?arg=<term>&by=<by>`.
+  + split requests with more than 128000 bytes of data
+  + `--by`: exit 1 for types other than `search`
+
+* `aur-repo`
+  + `--format`, `--upgrades`: exit with an error if the database can not be
+    read
+  + use the first `file://` server of a repository
+
+* `aur-repo-filter`
+  + exit with an error if `pacsift` or `pacinfo` fails
+  + only print names from the input, ignore `replaces`
+
+* `aur-srcver`
+  + source the `PKGBUILD` in its own directory
+
+* `aur-sync`
+  + build dependencies which are outdated in the local repository
+  + exit with an error if a package in the queue has no `.SRCINFO` (was: not
+    built). Use `--no-graph` to skip this check.
+  + support comments in the ignore file, as documented
+  + accept relative paths for `--pacman-conf`, `--makepkg-conf`, `--pool`
+    and `--directory`
+  + remove the dependency on `pcregrep`
+
+* `aur-view`
+  + `--exclude FILE` leaves out `FILE`; before, only `FILE` was shown. If you
+    use `--exclude ':!FILE'` as a workaround, change it to `--exclude FILE`.
+  + show changes to files with a NUL byte. Changes to binary files are
+    printed as well.
+  + `--format=log`: show changes made in merge commits
+
+* `examples`
+  + `sync-rebuild`: only run `aur-srcver` with `--pkgver`, increment `pkgrel`
+    as an integer (1.9 to 1.10), exit 1 if a build fails
+  + `sync-rebuild`, `sync-devel`, `vercmp-devel`: support split packages
+  + `sync-asroot`: exit with the status of `ninja`
+  + `view-delta`: show all files of new packages
+
+* `completions`
+  + `make` fails if the options of a command can not be printed
+  + `zsh`: add `aur-format`, `aur-repo-parse` and missing options, remove
+    invalid options
+
 ## 23.2
 
 * `aur-fetch`
