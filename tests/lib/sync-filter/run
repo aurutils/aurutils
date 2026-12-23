@@ -69,9 +69,20 @@ expect 'bar foo' foo bar
 local_repo bar 2-1
 expect 'foo' foo
 
+# bar is provided by an outdated package in the local repository
+local_repo bar 1-1
+expect 'bar foo' foo
+expect 'foo' --no-ver foo
+
 # bar is provided by a different package in the local repository
 local_repo bar-git 1-1
 expect 'foo' foo
+
+# aur-repo-filter fails
+rm -- "$tmp"/provided
+if sync foo >/dev/null; then
+    fail 'aur-sync succeeded although aur-repo-filter failed'
+fi
 
 # Ignore file: names with an optional repository, and comments
 : >"$tmp"/provided
