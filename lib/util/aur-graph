@@ -74,10 +74,14 @@ function print2(str1, str2) {
         printf("%s\t%s\n", str1, str2)
 }
 
-# Print each pair once
-function print_pkg(pkgbase, dep_pkgbase) {
+# Print each pair once. The dependent pkgbase also needs the `depends` of the
+# split package (pkgname) to install it.
+function print_pkg(pkgbase, pkgname, dep_pkgbase,    i) {
     if (!printed[pkgbase, dep_pkgbase]++)
         print2(pkgbase, dep_pkgbase)
+
+    for (i = 1; i <= split_counts[pkgname]; i++)
+        print_dep(pkgbase, split_deps[pkgname, i])
 }
 
 # Print pkgbase with the package that fulfills its dependency. As in pacman, a
@@ -98,7 +102,7 @@ function print_dep(pkgbase, dep,    m, name, op, ver, n) {
     ver = m[3]
 
     if (name in pkg_map && get_vercmp(ver_map[name], ver, op)) {
-        print_pkg(pkgbase, pkg_map[name])
+        print_pkg(pkgbase, name, pkg_map[name])
         return
     }
 
@@ -107,7 +111,7 @@ function print_dep(pkgbase, dep,    m, name, op, ver, n) {
             continue
 
         if (get_vercmp(prov_ver[name, n], ver, op)) {
-            print_pkg(pkgbase, prov_map[name, n])
+            print_pkg(pkgbase, prov_name[name, n], prov_map[name, n])
             return
         }
     }
@@ -145,6 +149,7 @@ $1 == "pkgbase" {
 
     # SRCINFO(5), "Section headers"
     in_split_pkg = 0
+    pkgname = ""
     delete arch
 
     # track both the pkgbases themselves and their number of deps
@@ -173,6 +178,13 @@ index($1, "depends") == 1 && !in_split_pkg {
     }
 }
 
+# PKGBUILD(5), "Package splitting": not needed to build the pkgbase
+index($1, "depends") == 1 && in_split_pkg {
+    if (DEPENDS && has_valid_arch($1)) {
+        split_deps[pkgname, ++split_counts[pkgname]] = $3
+    }
+}
+
 index($1, "makedepends") == 1 && !in_split_pkg {
     if (MAKEDEPENDS && has_valid_arch($1)) {
         pkg_deps[pkgbase, ++dep_counts[pkgbase]] = $3
@@ -196,9 +208,10 @@ index($1, "optdepends") == 1 && !in_split_pkg {
 $1 == "pkgname" {
     # SRCINFO(5), "Section headers"
     in_split_pkg = 1
+    pkgname = $3
 
-    pkg_map[$3] = pkgbase # node
-    ver_map[$3] = full_version()  # weight
+    pkg_map[pkgname] = pkgbase # node
+    ver_map[pkgname] = full_version()  # weight
 }
 
 index($1, "provides") == 1 && has_valid_arch($1) && $3 != "" {
@@ -207,6 +220,7 @@ index($1, "provides") == 1 && has_valid_arch($1) && $3 != "" {
 
     # append node
     prov_map[prov[1], n] = pkgbase
+    prov_name[prov[1], n] = pkgname  # empty for the pkgbase section
     prov_ver[prov[1], n] = prov[2]  # empty if unversioned
 }
 

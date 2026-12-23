@@ -78,3 +78,59 @@ other provider,
 prints an error and exits with status 1. If the input only contains
 providers, and none matches, a warning is printed: the dependency may be
 fulfilled by a package which is not in the input.
+.PP
+If a package depends on a split package, the
+.B depends
+of the latter are printed as dependencies of the former: they are needed
+to install the split package, but not to build it.
+.
+.SH EXAMPLES
+.B aur\-graph
+supports
+.B provides
+and versioned dependencies. This can be used to verify output from
+tools with no or limited support for such dependencies, for example
+.BR aur\-depends (1):
+.PP
+.EX
+    $ mkdir build; cd build
+    $ aur depends <package> | xargs -d '\\n' aur fetch
+    $ aur graph */.SRCINFO >/dev/null
+.EE
+.PP
+.B aur\-graph
+output is suitable as input for
+.BR tsort (1),
+provided no cycles are present. The resulting topologically ordered
+list can be used to build packages in the correct order. For example:
+.PP
+.EX
+    $ cd build
+    $ aur graph */.SRCINFO | tsort | tac > deps.txt
+    $ aur build -a deps.txt
+.EE
+.PP
+To improve performance,
+.B .SRCINFO
+files may be concatenated before processing:
+.PP
+.EX
+    $ cat */.SRCINFO | aur graph | tsort | tac
+.EE
+.
+.SH SEE ALSO
+.ad l
+.nh
+.BR aur (1),
+.BR aur\-build (1),
+.BR aur\-depends (1),
+.BR awk (1),
+.BR tac (1),
+.BR tsort (1)
+.
+.SH AUTHORS
+.MT https://github.com/AladW
+Alad Wenter
+.ME
+.
+.\" vim: set textwidth=72:

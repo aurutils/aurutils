@@ -109,3 +109,42 @@ grep -qF 'warning: app: foo>=2 is not fulfilled by its providers' "$tmp"
 { srcinfo git-git  'provides = git=2' 'makedepends = git'
   srcinfo git-wd40 'provides = git=2' 'makedepends = git'
 } | graph git-wd40:git-git
+
+# `depends` of a split package are not needed to build its pkgbase, but to
+# install it as a dependency of another package.
+split_p() {
+    srcinfo p "$@"
+    cat <<'EOF'
+pkgname = p-x
+	depends = z
+	depends = p
+
+pkgname = p-y
+	depends = w
+	provides =
+
+EOF
+}
+srcinfo_z() { srcinfo z 'depends = w'; srcinfo w; }
+
+{ srcinfo app 'depends = p-x'; split_p; srcinfo_z; } | graph app:p app:z z:w
+{ srcinfo app 'depends = p';   split_p; srcinfo_z; } | graph app:p z:w
+
+# several levels, and split packages which depend on each other
+{ srcinfo app 'depends = q-x' 'makedepends = p-x'
+  srcinfo q
+  printf 'pkgname = q-x\n\tdepends = q-y\n\npkgname = q-y\n\tdepends = q-x\n\tdepends = p-x\n\n'
+  split_p
+  srcinfo_z
+} | graph app:q app:p app:z z:w
+
+# z is built with p-y, and p-x depends on z
+{ srcinfo app 'depends = p-x'
+  srcinfo z 'makedepends = p-y'
+  srcinfo w
+  split_p
+} | graph app:p app:z z:p z:w
+
+# with DEPENDS=0, they are not considered
+pairs=$({ srcinfo app 'makedepends = p-x'; split_p; srcinfo_z; } | aur graph -v DEPENDS=0)
+! grep -qFx $'app\tz' <<< "$pairs" || false
