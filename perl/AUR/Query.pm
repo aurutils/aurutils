@@ -96,7 +96,8 @@ sub query_curl {
         or croak(AUR::Exception->new(__PACKAGE__ . ": curl: $!", 2));
 
     my $str = <$fh>;
-    my $multi_line = defined(<$fh>);
+    my $multi_line = 0;
+    $multi_line = 1 while defined(<$fh>);  # read all, or curl blocks on a full pipe
     waitpid($child_pid, 0);
 
     if ($?) {
