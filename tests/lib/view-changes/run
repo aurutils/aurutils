@@ -72,3 +72,29 @@ done
 reset_view
 ! view --exclude '' foo 2>/dev/null ||
     fail "aur-view --exclude '' did not fail"
+
+# A file with a NUL byte is binary for git, but bash runs it
+printf '\0\nprepare() { foo; }\n' >>"$tmp"/foo/PKGBUILD
+commit foo 'version 3' || exit
+
+for format in diff log; do
+    reset_view
+    view --format "$format" foo || fail "aur-view --format $format failed"
+    shown '+prepare() { foo; }' ||
+        fail "--format $format: the change to PKGBUILD with a NUL byte is not shown"
+done
+
+# A merge commit with a change that is in neither of its parents
+git -C "$tmp"/foo checkout -q -b side version1 &&
+    git -C "$tmp"/foo commit -q --allow-empty -m side &&
+    git -C "$tmp"/foo checkout -q master &&
+    git -C "$tmp"/foo merge -q --no-commit side &>/dev/null || exit
+printf 'package() { foo; }\n' >>"$tmp"/foo/PKGBUILD
+commit foo 'merge' || exit
+
+for format in diff log; do
+    reset_view
+    view --format "$format" foo || fail "aur-view --format $format failed"
+    shown '+package() { foo; }' ||
+        fail "--format $format: the change in a merge commit is not shown"
+done

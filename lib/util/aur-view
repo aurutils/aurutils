@@ -82,6 +82,11 @@ if (( patch )); then
     log_args+=(--patch)
 fi
 
+# git-log shows no changes for merge commits by default
+if [[ $log_fmt == log ]]; then
+    log_args+=(--diff-merges=first-parent)
+fi
+
 tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXX") || exit
 trap 'trap_exit' EXIT
 
@@ -153,8 +158,9 @@ for pkg in "${packages[@]}"; do
             # Point git to current orderFile path (#1167)
             # Preserve default order for outside git calls (#1239)
             # Do not read attributes from the package: .gitattributes can hide
-            # changes, e.g. `PKGBUILD -diff` shows them as "Binary files differ"
-            git --attr-source="$empty_tree" --no-pager "$log_fmt" -O"$orderfile" --stat "${log_args[@]}" "${path_args[@]}" \
+            # changes, e.g. `PKGBUILD -diff` shows them as "Binary files differ".
+            # --text: a NUL byte in the file has the same effect
+            git --attr-source="$empty_tree" --no-pager "$log_fmt" -O"$orderfile" --stat --text "${log_args[@]}" "${path_args[@]}" \
                 "$view..$head" -- "${excludes[@]}" > "$tmp/$pkg.$log_fmt"
         fi
 
