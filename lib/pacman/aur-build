@@ -316,6 +316,11 @@ if [[ -v db_pool ]]; then
         exit 2
     fi
     db_pool=$(realpath -- "$db_pool")
+
+    # The repository contains links to the pool. --bind takes SRC[:DEST]
+    if (( chroot )) && [[ $db_root != "$db_pool" ]]; then
+        chroot_args+=(--bind "${db_pool//:/\\:}")
+    fi
 fi
 
 # File permission checks. repo-add waits indefinitely if it can not create the
@@ -470,6 +475,10 @@ while IFS= read "${read_args[@]}" -ru "$fd" path || [[ $path ]]; do
 
     if (( create_package )); then
         # pkglist/siglist contain basename
+        for p in "${pkglist[@]}"; do
+            # A signature of the previous file is invalid for the new one
+            [[ -f $p.sig ]] || rm -f -- "$db_root/$p.sig" ${db_pool:+"$db_pool/$p.sig"}
+        done
         if [[ -v db_pool ]] && [[ $db_root != "$db_pool" ]]; then
             mv -f -- "${siglist[@]}" "${pkglist[@]}" "$db_pool"
 
