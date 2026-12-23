@@ -1,0 +1,84 @@
+#!/bin/bash
+# Check the exit status of aur-repo for modes which pass the database to
+# another program, and which path is selected for a repository.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+tmp=$(realpath "$tmp") || exit
+unset AUR_REPO AUR_DBROOT AUR_DBEXT
+
+# curl stand-in: the AUR has foo 2-1
+mkdir "$tmp"/bin
+cat >"$tmp"/bin/curl <<'EOF_CURL'
+#!/bin/sh
+if [ "$FAKE_CURL" = fail ]; then
+    echo >&2 'curl: (22) The requested URL returned error: 503'
+    exit 22
+fi
+printf '{"resultcount":1,"results":[{"Name":"foo","PackageBase":"foo","Version":"2-1"}],"type":"multiinfo","version":5}'
+EOF_CURL
+chmod +x "$tmp"/bin/curl
+export PATH=$tmp/bin:$PATH
+
+# Repository with foo 1-1, and one with an invalid database
+mkdir -p "$tmp"/custom "$tmp"/broken "$tmp"/db/foo-1-1
+printf '%%%s%%\n%s\n\n' FILENAME foo-1-1-any.pkg.tar NAME foo BASE foo VERSION 1-1 >"$tmp"/db/foo-1-1/desc
+bsdtar -czf "$tmp"/custom/custom.db -C "$tmp"/db foo-1-1 || exit
+printf 'garbage\n' >"$tmp"/broken/broken.db
+
+cat >"$tmp"/pacman.conf <<EOF_CONF
+[options]
+[custom]
+Server = file://$tmp/custom
+[broken]
+Server = file://$tmp/broken
+EOF_CONF
+
+# expect <code> <output> <option>...: run aur-repo, compare status and output
+ret=0
+expect() {
+    local code=$1 output=$2 err=0 res
+    shift 2
+    res=$(aur repo -c "$tmp"/pacman.conf "$@" 2>"$tmp"/stderr) || err=$?
+
+    if [[ $err != "$code" || $res != "$output" ]]; then
+        printf >&2 '%s: %s: exit %d, expected %d\n' "${BASH_SOURCE[0]}" "$*" "$err" "$code"
+        printf >&2 'output: %s\n' "$res"
+        cat >&2 "$tmp"/stderr
+        ret=1
+    fi
+}
+
+expect 0 'foo 1-1 -> 2-1' -d custom --upgrades
+expect 0 'foo 1-1'        -d custom --format '%n %v\n'
+
+# database can not be read
+expect 2 '' -d broken --upgrades
+expect 2 '' -d broken --format '%n %v\n'
+
+# error in the program which reads the list
+FAKE_CURL=fail expect 2 '' -d custom --upgrades
+
+# The first file:// server is used, with or without -d, and for --list-path
+cat >"$tmp"/pacman.conf <<EOF_CONF
+[options]
+[remote]
+Server = https://localhost/1
+Server = https://localhost/2
+[custom]
+Server = https://localhost/custom
+Server = file://$tmp/custom
+Server = file://$tmp/broken
+EOF_CONF
+status="repo:custom
+root:$tmp/custom
+path:$tmp/custom/custom.db"
+
+expect 0 "$status" --status
+expect 0 "$status" --status -d custom
+expect 0 "$tmp"/custom/custom.db --list-path
+expect 0 "$tmp"/broken/custom.db --path -m -d custom --root "$tmp"/broken
+expect 66 '' --status -d remote
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:
