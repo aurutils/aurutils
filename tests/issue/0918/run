@@ -1,25 +1,50 @@
 #!/bin/bash
-set -o pipefail
+# check that several terms result in the set intersection, with local data and
+# compared to the website for random terms (requires hq)
+set -e -o pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
-paste_args() {
-    printf '%s\n' "${@:2}" | jq -R -r '@uri' | paste -s -d "$1"
+search() {
+    aur search --json "$@" | jq -r '.[].Name' | sort
 }
 
-# randomized test
-n_terms=10
-set -- $(aur pkglist | shuf -n "$n_terms")
-printf '%s\n' >&2 "$*"
-cd "$tmp"
+# Local data: foo and foo-git match "foo", foo-git and bar match "second".
+# AUR requests are answered from data/aur.json (see ../../bin/curl)
+(
+    export PATH=$PWD/../../bin:$PATH
+    export AUR_TEST_FIXTURE=$PWD/data/aur.json
 
-# RPC query (set intersection)
-aur search --format '%n\n' "$@" | sort >"$tmp"/a
+    [[ $(search foo) == $'foo\nfoo-git' ]]
+    [[ $(search second) == $'bar\nfoo-git' ]]
+    [[ $(search foo second) == 'foo-git' ]]
+    [[ $(search --any foo second) == $'bar\nfoo\nfoo-git' ]]
+)
+
+# Randomized test. The terms are the words in the name of a random package, so
+# that at least this package is found. Words in many names are left out, as the
+# RPC responds with an error if there are too many results.
+aur pkglist >"$tmp"/pkglist
+awk -F- '
+    NR == FNR { for (i = 1; i <= NF; i++) count[$i]++; next }
+    NF > 1 {
+        for (i = 1; i <= NF; i++)
+            if ($i !~ /^[a-z0-9]{4,}$/ || count[$i] > 100) next
+        print
+    }' "$tmp"/pkglist "$tmp"/pkglist >"$tmp"/names
+name=$(shuf -n 1 "$tmp"/names)
+IFS=- read -ra terms <<<"$name"
+printf '%s\n' >&2 "${terms[*]}"
+
+# RPC query
+search "${terms[@]}" >"$tmp"/a
+grep -Fxq -- "$name" "$tmp"/a
 
 # Website query
-curl -s "https://aur.archlinux.org/packages?K=$(paste_args '+' "$@")" | \
-    hq 'tbody > tr > td:first-child > a' text | sort >"$tmp"/b
+curl -sf "https://aur.archlinux.org/packages?PP=250&K=$(IFS=+; echo "${terms[*]}")" >"$tmp"/html
+hq 'tbody > tr > td:first-child > a' text <"$tmp"/html | sort >"$tmp"/b
 
 # Identity required
-[[ -z $(grep -Fvxf "$tmp"/a "$tmp"/b) ]] # B included in A
-[[ -z $(grep -Fvxf "$tmp"/b "$tmp"/a) ]] # A included in B
+diff -u "$tmp"/a "$tmp"/b

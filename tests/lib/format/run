@@ -39,18 +39,18 @@ format() {
 # 2: file error
 # 4: invalid input
 
-# exit on invalid potion
-aur format data/ascii.json --doesnotexit || err=$?
+# exit on invalid option
+err=0; aur format data/ascii.json --doesnotexit || err=$?
 [[ $err == 1 ]]
-aur format data/ascii.json || err=$?
+err=0; aur format data/ascii.json || err=$?
 [[ $err == 1 ]]
 
 # exit >0 if file path does not exist
-aur format -f '%n' /does/not/exist || err=$?
+err=0; aur format -f '%n' /does/not/exist || err=$?
 [[ $err == 2 ]]
 
 # check for errors on invalid inputs
-aur format -f '%n' data/error.json || err=$? # response error
+err=0; aur format -f '%n' data/error.json || err=$? # response error
 [[ $err == 4 ]]
 
 # exit 4 on input that is not a JSON object or array, in both modes

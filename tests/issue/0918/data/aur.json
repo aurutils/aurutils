@@ -1,0 +1,25 @@
+{
+  "resultcount": 3,
+  "results": [
+    {
+      "Name": "foo",
+      "Description": "first",
+      "PackageBase": "foo",
+      "Version": "1-1"
+    },
+    {
+      "Name": "foo-git",
+      "Description": "second",
+      "PackageBase": "foo-git",
+      "Version": "1-1"
+    },
+    {
+      "Name": "bar",
+      "Description": "second",
+      "PackageBase": "bar",
+      "Version": "1-1"
+    }
+  ],
+  "type": "multiinfo",
+  "version": 5
+}
