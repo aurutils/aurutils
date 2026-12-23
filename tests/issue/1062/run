@@ -33,10 +33,14 @@ export PATH=$PWD/../../bin:$PATH
 export AUR_TEST_FIXTURE=$PWD/data/aur.json
 
 # check consistent output
-aur depends            git aurutils 2>/dev/null | check_pairs
-aur depends --all      git aurutils 2>/dev/null | check_pairs
-aur depends --table    git aurutils 2>/dev/null | check_table
-aur depends --table -r git aurutils 2>/dev/null | check_table
+out=$(aur depends            git aurutils 2>/dev/null) || exit
+check_pairs <<<"$out"
+out=$(aur depends --all      git aurutils 2>/dev/null) || exit
+check_pairs <<<"$out"
+out=$(aur depends --table    git aurutils 2>/dev/null) || exit
+check_table <<<"$out"
+out=$(aur depends --table -r git aurutils 2>/dev/null) || exit
+check_table <<<"$out"
 
 # git is non-AUR dependency specified on command-line
 cnt=$(aur depends --json git aurutils | jq length)

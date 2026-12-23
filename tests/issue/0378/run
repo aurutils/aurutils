@@ -1,5 +1,6 @@
 #!/bin/bash
 set -e
+unset AUR_DBROOT AUR_DBEXT
 
 tmp1=$(mktemp -d)
 tmp1_uid=custom-$RANDOM-1
@@ -38,17 +39,17 @@ repo-add "$tmp3/$tmp3_uid".db.tar
 { IFS=: read -r _ repo
   IFS=: read -r _ root
   IFS=: read -r _ path
-} < <(env - AUR_REPO="$tmp1_uid" aur repo --status --config "$tmp1"/pacman.conf)
+} < <(AUR_REPO="$tmp1_uid" aur repo --status --config "$tmp1"/pacman.conf)
 [[ $repo == "$tmp1_uid" ]]
 
 { IFS=: read -r _ repo
   IFS=: read -r _ root
   IFS=: read -r _ path
-} < <(env - AUR_REPO="$tmp2_uid" aur repo --status --config "$tmp1"/pacman.conf)
+} < <(AUR_REPO="$tmp2_uid" aur repo --status --config "$tmp1"/pacman.conf)
 [[ $repo == "$tmp2_uid" ]]
 
 { IFS=: read -r _ repo
   IFS=: read -r _ root
   IFS=: read -r _ path
-} < <(env - AUR_REPO="$tmp3_uid" aur repo --status --config "$tmp1"/pacman.conf)
+} < <(AUR_REPO="$tmp3_uid" aur repo --status --config "$tmp1"/pacman.conf)
 [[ $repo == "$tmp3_uid" ]]
