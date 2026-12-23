@@ -60,55 +60,21 @@ nor are results limited to
 .B pkgbase
 encountered in specified
 .B .SRCINFO
-files.
+files. Defaults to
+.BR 0 .
 .
-.SH EXAMPLES
-.B aur\-graph
-supports
+.SH NOTES
+If several packages in the input fulfill a dependency, only one is
+printed: the package of that name, or else the first one with a matching
+.BR provides .
+As with
+.BR pacman (8),
 .B provides
-and versioned dependencies. This can be used to verify output from
-tools with no or limited support for such dependencies, for example
-.BR aur\-depends (1):
+without a version do not fulfill a versioned dependency.
 .PP
-.EX
-    $ mkdir build; cd build
-    $ aur depends <package> | xargs -d '\\n' aur fetch
-    $ aur graph */.SRCINFO >/dev/null
-.EE
-.PP
+If the version of a package does not match a dependency, and there is no
+other provider,
 .B aur\-graph
-output is suitable as input for
-.BR tsort (1),
-provided no cycles are present. The resulting topologically ordered
-list can be used to build packages in the correct order. For example:
-.PP
-.EX
-    $ cd build
-    $ aur graph */.SRCINFO | tsort | tac > deps.txt
-    $ aur build -a deps.txt
-.EE
-.PP
-To improve performance,
-.B .SRCINFO
-files may be concatenated before processing:
-.PP
-.EX
-    $ cat */.SRCINFO | aur graph | tsort | tac
-.EE
-.
-.SH SEE ALSO
-.ad l
-.nh
-.BR aur (1),
-.BR aur\-build (1),
-.BR aur\-depends (1),
-.BR awk (1),
-.BR tac (1),
-.BR tsort (1)
-.
-.SH AUTHORS
-.MT https://github.com/AladW
-Alad Wenter
-.ME
-.
-.\" vim: set textwidth=72:
+prints an error and exits with status 1. If the input only contains
+providers, and none matches, a warning is printed: the dependency may be
+fulfilled by a package which is not in the input.
