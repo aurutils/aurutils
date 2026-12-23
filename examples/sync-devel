@@ -20,8 +20,11 @@ tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXXX") || exit
 trap 'rm -rf "$tmp"' EXIT
 
 # Retrieve a list of the local repository contents. The repository
-# can be specified with the usual aur-repo arguments.
-aur repo --list "$@" | tee "$tmp"/db | filter_vcs - >"$tmp"/vcs
+# can be specified with the usual aur-repo arguments. As aur-fetch
+# and aur-srcver, use the pkgbase instead of the package name.
+aur repo --format '%b\t%v\n' "$@" >"$tmp"/repo
+sort -u "$tmp"/repo >"$tmp"/db
+filter_vcs "$tmp"/db >"$tmp"/vcs
 
 # Only AUR repositories can be cloned anew, as the source of non-AUR packages
 # is unknown beforehand. Their existence is checked with `git-ls-remote` (`-e`)
