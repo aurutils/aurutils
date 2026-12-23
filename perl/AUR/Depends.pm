@@ -133,7 +133,7 @@ sub recurse {
     # XXX: return $a for testing number of requests, e.g. 7 for ros-noetic-desktop
     my $a = 1;
     my $complete = 0;
-    while ($a < $aur_callback_max)
+    while ($a <= $aur_callback_max)
     {
         if (defined $ENV{'AUR_DEBUG'}) {
             say STDERR join(" ", "callback: [$a]", @depends);
@@ -201,7 +201,7 @@ sub recurse {
     }
     # Check if request limits have been exceeded
     if (not $complete) {
-        croak(AUR::Exception->new(__PACKAGE__ . ": total requests: $a (out of range)", EX_OUT_OF_RANGE));
+        croak(AUR::Exception->new(__PACKAGE__ . ": total requests: " . ($a - 1) . " (out of range)", EX_OUT_OF_RANGE));
     }
     # Targets are not replaced: they fulfill dependencies on their name, even
     # if another package provides it (#1255), as in pacman: see resolvedep()

@@ -438,6 +438,22 @@ subtest 'recurse: dedup - shared dep queried once' => sub {
     is($call_count, 2, 'callback called exactly twice (no dup queries)');
 };
 
+subtest 'recurse: maximum number of callback calls' => sub {
+    # app -> lib: two calls
+    my %deps = (app => ['lib'], lib => []);
+    my $callback = sub {
+        map { { Name => $_, Version => '1-1', Depends => $deps{$_} } } @{$_[0]};
+    };
+    local $AUR::Depends::aur_callback_max = 2;
+    my ($results) = recurse(['app'], ['Depends'], $callback);
+    is_deeply([sort keys %{$results}], ['app', 'lib'], 'as many calls as allowed');
+
+    $AUR::Depends::aur_callback_max = 1;
+    eval { recurse(['app'], ['Depends'], $callback) };
+    is($@->exit_code, 34, 'exit code 34');
+    is($@->message, 'AUR::Depends: total requests: 1 (out of range)', 'message');
+};
+
 subtest 'recurse: provides populate pkgmap' => sub {
     my $callback = sub {
         my ($deps) = @_;
