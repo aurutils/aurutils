@@ -58,6 +58,15 @@ trap_exit() {
     fi
 }
 
+# Paths are used after changing to a package directory. realpath is not used, as
+# it resolves /dev/fd/N.
+abspath() {
+    case $1 in
+        [!/]*) printf '%s' "$PWD/$1" ;;
+            *) printf '%s' "$1" ;;
+    esac
+}
+
 usage() {
     printf >&2 'usage: %s [-acfNS] [-d repo] [--root path] [--margs makepkg_arg...]\n' "$argv0"
     exit 1
@@ -110,13 +119,13 @@ while true; do
         --nosync|--no-sync)
             no_sync=1 ;;
         --makepkg-conf)
-            shift; makepkg_conf=$1
-            chroot_args+=(--makepkg-conf "$1") ;;
+            shift; makepkg_conf=$(abspath "$1")
+            chroot_args+=(--makepkg-conf "$makepkg_conf") ;;
         --makepkg-gnupghome)
-            shift; AUR_MAKEPKG_GNUPGHOME="$1" ;;
+            shift; AUR_MAKEPKG_GNUPGHOME=$(abspath "$1") ;;
         --pacman-conf)
-            shift; pacman_conf=$1
-            chroot_args+=(--pacman-conf "$1") ;;
+            shift; pacman_conf=$(abspath "$1")
+            chroot_args+=(--pacman-conf "$pacman_conf") ;;
         --pkgver)
             run_pkgver=1; makepkg_args+=(--noextract)
             chroot_build_args+=(--margs '--holdver') ;;
@@ -129,7 +138,7 @@ while true; do
             sign_pkg=1; repo_add_args+=(-s) ;;
         # chroot options
         -D|--directory)
-            shift; chroot_args+=(--directory "$1") ;;
+            shift; chroot_args+=(--directory "$(abspath "$1")") ;;
         --base-packages)
             shift; IFS=, read -a base_packages -r <<< "$1"
             chroot_base_packages+=("${base_packages[@]}")
@@ -150,6 +159,7 @@ while true; do
         # makepkg options (common)
         -A|--ignorearch|--ignore-arch)
             chroot_build_args+=(--ignorearch)
+            pkglist_args+=(--ignorearch)
             makepkg_common_args+=(--ignorearch) ;;
         -n|--noconfirm|--no-confirm)
             sync_args+=(--noconfirm)
@@ -299,12 +309,6 @@ if (( status )); then
     exit 0
 fi
 
-# File permission checks
-if [[ ! -w $db_path ]]; then
-    printf >&2 '%s: %s: permission denied\n' "$argv0" "$db_path"
-    exit 13
-fi
-
 # Packages are moved from the build directory, resolve relative paths
 if [[ -v db_pool ]]; then
     if [[ ! -d $db_pool ]]; then
@@ -313,6 +317,15 @@ if [[ -v db_pool ]]; then
     fi
     db_pool=$(realpath -- "$db_pool")
 fi
+
+# File permission checks. repo-add waits indefinitely if it can not create the
+# lock file. A directory without search permission has no accessible `/.`
+for path in "$db_path" "${db_path%/*}"/. "$db_root"/. ${db_pool:+"$db_pool"/.}; do
+    if [[ ! -w $path ]]; then
+        printf >&2 '%s: %s: permission denied\n' "$argv0" "${path%/.}"
+        exit 13
+    fi
+done
 
 # Write successfully built packages to file (#437, #980)
 if [[ -v results_file ]]; then
@@ -354,7 +367,8 @@ fi
 # Early check for `makepkg` buildscript
 buildscript=${buildscript:-PKGBUILD}
 
-while IFS= read "${read_args[@]}" -ru "$fd" path; do
+# Include a last line without a newline
+while IFS= read "${read_args[@]}" -ru "$fd" path || [[ $path ]]; do
     cd -- "$startdir"
     [[ $path ]] && cd -- "$path"
 
@@ -387,8 +401,9 @@ while IFS= read "${read_args[@]}" -ru "$fd" path; do
             [[ -f $pkgpath ]] && exists+=("$pkgpath")
         done
 
-        # Ensure partial results do not skip the build (#1186)
-        if (( ${#exists[@]} == ${#pkglist[@]} )); then
+        # Ensure partial results do not skip the build (#1186). The list is
+        # empty if the PKGBUILD does not support the architecture.
+        if (( ${#pkglist[@]} && ${#exists[@]} == ${#pkglist[@]} )); then
             printf >&2 '%s: warning: skipping existing package (use -f to overwrite)\n' "$argv0"
             printf '%q\n' >&2 "${exists[@]}"
             create_package=0

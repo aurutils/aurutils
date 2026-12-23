@@ -282,6 +282,11 @@ Ignore a missing or incomplete
 .I arch
 field in the build script.
 .RB ( makepkg " " \-\-ignorearch )
+.IP
+Use this option instead of
+.BR "\-\-margs \-\-ignorearch" ,
+which is not considered when checking for existing packages: a package
+that does not support the architecture is then built on every run.
 .
 .TP
 .BR \-L ", " \-\-log

@@ -1,0 +1,140 @@
+#!/bin/bash
+# Check how aur-build adds packages to a local repository.
+#
+# makepkg, aur-build--sync and AUR_PACMAN_AUTH (which runs arch-nspawn
+# and makechrootpkg) are replaced by stubs. pacman-conf, repo-add and
+# aur-build--pkglist are the real ones.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+
+export TMPDIR=$tmp AUR_ASROOT=1
+unset AUR_DEBUG AUR_REPO AUR_DBROOT AUR_DBEXT AUR_BUILD_PKGLIST
+unset AUR_MAKEPKG_GNUPGHOME GNUPGHOME GPGKEY PKGDEST PKGEXT
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    [[ ! -s $tmp/log ]] || cat >&2 "$tmp"/log
+    exit 1
+}
+
+mkdir bin etc gnupg chroot chroot/root
+cat >etc/pacman.conf <<EOF_CONF
+[options]
+[custom]
+Server = file://$tmp/root
+EOF_CONF
+cat >etc/makepkg.conf <<'EOF_CONF'
+CARCH=x86_64
+OPTIONS=(!debug)
+PKGEXT=.pkg.tar.gz
+EOF_CONF
+
+# makepkg: each build has a different checksum
+cat >bin/makepkg <<EOF_STUB
+#!/bin/bash
+[[ ! \$GNUPGHOME || -d \$GNUPGHOME ]] || exit 1
+source ./PKGBUILD
+[[ \$arch != aarch64 || \$* == *--ignorearch* ]] || exit 1
+echo "\$pkgname" >>'$tmp'/builds
+[[ \$arch == any ]] || arch=x86_64
+for p in "\${pkgname[@]}"; do
+    pkg=\$PKGDEST/\$p-\$pkgver-\$pkgrel-\$arch.pkg.tar.gz
+    printf '%s = %s\n' pkgname "\$p" pkgbase "\$pkgname" pkgver "\$pkgver-\$pkgrel" \\
+        arch "\$arch" size 1 builddate "\$(wc -l <'$tmp'/builds)" >'$tmp'/.PKGINFO
+    bsdtar -czf "\$pkg" -C '$tmp' .PKGINFO || exit
+done
+EOF_STUB
+cat >bin/auth <<EOF_STUB
+#!/bin/bash
+echo "\$*" >>'$tmp'/auth.log
+[[ \$1 != makechrootpkg ]] || exec '$tmp'/bin/makepkg
+EOF_STUB
+cat >bin/sync <<'EOF_STUB'
+#!/bin/bash
+while [[ $1 != --config ]]; do shift; done
+[[ -f $2 ]]
+EOF_STUB
+chmod +x bin/*
+export AUR_MAKEPKG=$tmp/bin/makepkg AUR_PACMAN_AUTH=$tmp/bin/auth AUR_BUILD_SYNC=$tmp/bin/sync
+
+# pkgbuild NAME ARCH
+pkgbuild() {
+    mkdir -p "$1"
+    printf 'pkgname=%s\npkgver=1\npkgrel=1\narch=(%s)\npackage() { :; }\n' "$1" "$2" >"$1"/PKGBUILD
+}
+pkgbuild a any
+pkgbuild b any
+printf '%s\n' a b >queue
+
+# remove all packages
+reset() {
+    rm -rf root pool builds auth.log
+    mkdir root pool
+    repo-add root/custom.db.tar.gz >/dev/null 2>&1 || fail 'repo-add failed'
+}
+
+build() {
+    aur build --pacman-conf "$tmp"/etc/pacman.conf --makepkg-conf "$tmp"/etc/makepkg.conf "$@" >log 2>&1
+}
+
+# expect_builds MESSAGE NAME...: packages which were built since reset
+expect_builds() {
+    [[ $(cat builds 2>/dev/null) == "$(printf '%s\n' "${@:2}")" ]] || fail "$1"
+}
+
+# Relative paths, with more than one package directory
+for opt in --pacman-conf=etc/pacman.conf --makepkg-conf=etc/makepkg.conf --makepkg-gnupghome=gnupg; do
+    reset
+    build "$opt" -a queue || fail "relative path: $opt"
+    expect_builds "relative path: $opt" a b
+done
+
+reset
+build --chroot --directory=chroot -a queue || fail 'relative path: --directory'
+expect_builds 'relative path: --directory' a b
+
+# A package for a different architecture is not taken as existing, and with
+# --ignorearch built only once.
+pkgbuild arm aarch64
+echo arm >queue.arm
+reset
+! build --no-sync -a queue.arm || fail 'different architecture: exit status 0'
+build --no-sync --ignorearch -a queue.arm || fail '--ignorearch'
+build --no-sync --ignorearch -a queue.arm || fail '--ignorearch, existing package'
+expect_builds '--ignorearch' arm
+
+# Variables in the PKGBUILD do not change the package list
+pkgbuild vars any
+printf 'mode=x\nlint=1\n' >>vars/PKGBUILD
+echo vars >queue.vars
+reset
+build --no-sync -a queue.vars || fail 'PKGBUILD with variable "mode"'
+build --no-sync -a queue.vars || fail 'PKGBUILD with variable "mode", existing package'
+expect_builds 'PKGBUILD with variable "mode"' vars
+
+# --arg-file: last entry without a terminator
+printf 'a\nb' >queue.newline
+printf 'a\0b' >queue.null
+reset
+build --no-sync -a queue.newline || fail '--arg-file without a final newline'
+expect_builds '--arg-file without a final newline' a b
+reset
+build --no-sync --null -a queue.null || fail '--arg-file without a final NUL'
+expect_builds '--arg-file without a final NUL' a b
+
+echo a >queue.a
+
+# Directories without write access: exit before building. root has access to
+# any directory.
+if (( EUID != 0 )); then
+    for dir in root pool; do
+        reset
+        chmod a-w "$dir"
+        build --no-sync --pool=pool -a queue.a
+        err=$?
+        chmod u+w "$dir"
+        (( err == 13 )) || fail "$dir is not writable: exit status $err"
+        expect_builds "$dir is not writable"
+    done
+fi

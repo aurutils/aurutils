@@ -8,11 +8,12 @@ fi
 
 argv0=build--pkglist
 
-# default options
-lint=0 mode=pkglist
+# default options. The PKGBUILD is sourced in the same shell, avoid names
+# which it may use.
+IGNOREARCH=0 pkglist_lint=0 pkglist_mode=pkglist
 
 usage() {
-    printf >&2 'usage: %s [--srcinfo] [--lint] [--config <file>]\n' "$argv0"
+    printf >&2 'usage: %s [--ignorearch] [--srcinfo] [--lint] [--config <file>]\n' "$argv0"
     exit 1
 }
 
@@ -30,7 +31,7 @@ source /usr/share/makepkg/util/util.sh
 
 # option parsing
 opt_short='p:'
-opt_long=('buildscript:' 'config:' 'lint' 'srcinfo')
+opt_long=('buildscript:' 'config:' 'ignorearch' 'lint' 'srcinfo')
 opt_hidden=('dump-options')
 
 if ! parseopts "$opt_short" "${opt_long[@]}" "${opt_hidden[@]}" -- "$@"; then
@@ -45,10 +46,12 @@ while true; do
             shift; buildscript=$1 ;;
         --config)
             shift; makepkg_conf=$1 ;;
+        --ignorearch)
+            IGNOREARCH=1 ;;
         --srcinfo)
-            mode=srcinfo ;;
+            pkglist_mode=srcinfo ;;
         --lint)
-            lint=1 ;;
+            pkglist_lint=1 ;;
         --dump-options)
             printf -- '--%s\n' "${opt_long[@]}" ${AUR_DEBUG+"${opt_hidden[@]}"}
             printf -- '%s' "${opt_short}" | sed 's/.:\?/-&\n/g'
@@ -71,12 +74,12 @@ pkgbase=${pkgbase:-${pkgname[0]}}
 # PKGEXT (packagelist), CARCH (lint)
 load_makepkg_config "${makepkg_conf-}"
 
-if (( lint )); then
+if (( pkglist_lint )); then
     source /usr/share/makepkg/lint_pkgbuild.sh
     lint_pkgbuild
 fi
 
-case $mode in
+case $pkglist_mode in
     pkglist)
         source /usr/share/makepkg/util/pkgbuild.sh
         print_all_package_names
