@@ -35,16 +35,6 @@ args_csv() {
     printf '%s' "${str%,}"
 }
 
-lib32() {
-    awk -v arch="$(uname -m)" '{
-        if(arch == "i686") {
-            gsub(/^lib32-/,"")
-            gsub(/^gcc-multilib$/,"")
-        }
-        print
-    }' "$@"
-}
-
 select_pkgspec() {
     awk -F'/' -v needle="$1" '{
         if (NF == 2 && $1 == needle) {

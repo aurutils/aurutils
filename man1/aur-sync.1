@@ -495,16 +495,6 @@ and
 .B PKGBUILD
 files.
 .
-.SS lib32
-Architecture-specific depends (as introduced with pacman 4.2) are
-merged with regular depends in RPC queries.
-.B aur\-sync
-works around this by stripping the
-.I lib32\-
-prefix from packages and removing
-.I gcc\-multilib
-if the i686 architecture is detected.
-.
 .SH SEE ALSO
 .ad l
 .nh
