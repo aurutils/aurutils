@@ -113,6 +113,26 @@ build --no-sync -a queue.vars || fail 'PKGBUILD with variable "mode"'
 build --no-sync -a queue.vars || fail 'PKGBUILD with variable "mode", existing package'
 expect_builds 'PKGBUILD with variable "mode"' vars
 
+# expect_entry PACKAGE: the database has the checksum of the package file
+expect_entry() {
+    local sum
+    sum=$(sha256sum <"root/$1") || fail "$1 does not exist"
+    bsdtar -xOf root/custom.db.tar.gz '*/desc' | grep -qxF "${sum%% *}" ||
+        fail "$1 does not match its database entry"
+}
+
+# --new: a package which was built replaces its entry, others do not
+echo a >queue.a
+reset
+build --no-sync -a queue.a || fail 'build'
+build --no-sync --new --force -a queue.a || fail '--new --force'
+expect_builds '--new --force' a a
+expect_entry a-1-1-any.pkg.tar.gz
+
+ln root/custom.db.tar.gz db.previous
+build --no-sync --new -a queue.a || fail '--new'
+[[ root/custom.db.tar.gz -ef db.previous ]] || fail '--new: existing entry was replaced'
+
 # --arg-file: last entry without a terminator
 printf 'a\nb' >queue.newline
 printf 'a\0b' >queue.null
@@ -122,8 +142,6 @@ expect_builds '--arg-file without a final newline' a b
 reset
 build --no-sync --null -a queue.null || fail '--arg-file without a final NUL'
 expect_builds '--arg-file without a final NUL' a b
-
-echo a >queue.a
 
 # Directories without write access: exit before building. root has access to
 # any directory.
