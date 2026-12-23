@@ -93,7 +93,8 @@ elif [[ ! -v mode ]]; then
     mode=plain
 fi
 
-if ! [[ $ttl =~ [0-9]+ ]]; then
+# no leading zeros: bash takes 010 as an octal number
+if ! [[ $ttl =~ ^(0|-?[1-9][0-9]*)$ ]]; then
     printf >&2 "%s: --ttl requires an integer ('%s' provided)\n" "$argv0" "$ttl"
     exit 1
 fi
@@ -104,7 +105,7 @@ mkdir -p -- "$AUR_METADEST"
 if [[ ! -s $AUR_METADEST/headers_$pkglist || ! -s $AUR_METADEST/$pkglist ]]; then
     update=1
 
-elif [[ -s $AUR_METADEST/$pkglist ]]; then
+elif (( ttl >= 0 )); then
     sec_l=$(http_last_modified "$AUR_METADEST/headers_$pkglist" | date -f - '+%s')
 
     if (( use_system_time )); then
@@ -119,7 +120,7 @@ elif [[ -s $AUR_METADEST/$pkglist ]]; then
 fi
 
 if (( update )); then
-    # Keep the cached headers and package list if the download fails
+    # Keep the cached headers and package list if the download or decompression fails
     list_fetch "$AUR_LOCATION/$pkglist.gz" --dump-header "$AUR_METADEST/headers_$pkglist.part" \
         -o "$AUR_METADEST/$pkglist.gz" || exit
 
@@ -129,17 +130,20 @@ if (( update )); then
         # The checksum file contains the file name without directory
         env -C "$AUR_METADEST" sha256sum --check --strict --quiet "$pkglist.gz.sha256" || exit
     fi
-    mv -f -- "$AUR_METADEST/headers_$pkglist.part" "$AUR_METADEST/headers_$pkglist"
 
     if [[ $pkglist == *.json ]]; then
         # Remove newlines separating partial objects, i.e.
         #   [\n{...},\n{...},...\n]  =>  [{...}{...},...]\n
-        { gunzip -c "$AUR_METADEST/$pkglist.gz" | tr -d '\n'
-          printf '\n'
-        } > "$AUR_METADEST/$pkglist"
+        set -o pipefail
+        { gunzip -c "$AUR_METADEST/$pkglist.gz" | tr -d '\n' && printf '\n'
+        } >"$AUR_METADEST/$pkglist.part" || exit
     else
-        gunzip -f "$AUR_METADEST/$pkglist.gz"
+        gunzip -c "$AUR_METADEST/$pkglist.gz" >"$AUR_METADEST/$pkglist.part" || exit
     fi
+
+    # Headers last: they determine the age of the list
+    mv -f -- "$AUR_METADEST/$pkglist.part" "$AUR_METADEST/$pkglist" || exit
+    mv -f -- "$AUR_METADEST/headers_$pkglist.part" "$AUR_METADEST/headers_$pkglist" || exit
 fi >&2
 
 # pattern match
@@ -147,9 +151,9 @@ case $mode in
     plain)
         cat "$AUR_METADEST/$pkglist" ;;
     fixed)
-        grep -F "$1" "$AUR_METADEST/$pkglist" ;;
+        grep -F -e "$1" "$AUR_METADEST/$pkglist" ;;
     regex)
-        grep -P "$1" "$AUR_METADEST/$pkglist" ;;
+        grep -P -e "$1" "$AUR_METADEST/$pkglist" ;;
     none)
         printf '%s\n' "$AUR_METADEST/$pkglist" ;;
 esac

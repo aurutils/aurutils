@@ -1,0 +1,97 @@
+#!/bin/bash
+# Check the cache of aur-pkglist. curl is replaced: it writes the contents of
+# server/ in a temporary directory, and logs the requested URLs.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir "$tmp"/bin "$tmp"/server
+cat >"$tmp"/bin/curl <<'EOF_CURL'
+#!/bin/sh
+# curl [option]... -f URL [--head] [--dump-header FILE] [-o FILE]
+while [ $# -gt 0 ]; do
+    case $1 in
+        -A) shift ;;
+        --head) head=1 ;;
+        --dump-header) shift; headers=$1 ;;
+        -o) shift; output=$1 ;;
+        file://*) url=$1 ;;
+    esac
+    shift
+done
+echo "${head:+HEAD }${url##*/}" >>"$FAKE_ROOT"/log
+
+if [ "$head" ]; then
+    cat "$FAKE_ROOT"/server/headers
+else
+    cp "$FAKE_ROOT"/server/headers "$headers"
+    cp "$FAKE_ROOT/server/${url##*/}" "$output"
+fi
+EOF_CURL
+chmod +x "$tmp"/bin/curl
+
+export PATH=$tmp/bin:$PATH FAKE_ROOT=$tmp
+export AUR_LOCATION=file://$tmp/server AUR_METADEST=$tmp/cache
+
+# modified <date>: lists on the server were modified on <date>
+modified() {
+    printf 'HTTP/2 200\r\nlast-modified: %s\r\n\r\n' "$(date -Ru -d "$1" | sed 's/+0000/GMT/')" >"$tmp"/server/headers
+}
+
+ret=0
+# expect <code> <output> <requests> <option>...
+expect() {
+    local code=$1 output=$2 requests=$3 err=0 res log
+    shift 3
+    : >"$tmp"/log
+    res=$(aur pkglist "$@" 2>"$tmp"/stderr) || err=$?
+    log=$(<"$tmp"/log)
+
+    if [[ $err != "$code" || $res != "$output" || ${log//$'\n'/,} != "$requests" ]]; then
+        printf >&2 '%s: %s: exit %d, expected %d\n' "${BASH_SOURCE[0]}" "$*" "$err" "$code"
+        printf >&2 'output: %s\nrequests: %s\n' "$res" "$log"
+        cat >&2 "$tmp"/stderr
+        ret=1
+    fi
+}
+
+json=packages-meta-ext-v1.json
+modified '2 hours ago'
+printf '%s\n' foo foo-git | gzip >"$tmp"/server/packages.gz
+printf '[\n{"Name":"foo"},\n{"Name":"foo-git"}\n]\n' | gzip >"$tmp"/server/$json.gz
+
+expect 0 $'foo\nfoo-git' packages.gz
+expect 0 '[{"Name":"foo"},{"Name":"foo-git"}]' $json.gz --info
+
+# If a new list can not be decompressed, the previous list is kept, and
+# retrieved again on the next run.
+modified '1 hour ago'
+printf 'garbage\n' | tee "$tmp"/server/packages.gz >"$tmp"/server/$json.gz
+
+for _ in 1 2; do
+    expect 1 '' "HEAD packages.gz,packages.gz"
+    expect 1 '' "HEAD $json.gz,$json.gz" --info
+done
+[[ $(<"$tmp"/cache/packages) == $'foo\nfoo-git' &&
+   $(<"$tmp"/cache/$json) == '[{"Name":"foo"},{"Name":"foo-git"}]' ]] || {
+    printf >&2 '%s: previous lists were changed\n' "${BASH_SOURCE[0]}"
+    ret=1
+}
+
+# --ttl: a cached list is used without any request if negative
+modified 'now'
+printf '%s\n' foo foo-git bar | gzip >"$tmp"/server/packages.gz
+
+expect 0 $'foo\nfoo-git' ''                 --ttl=-1
+expect 0 $'foo\nfoo-git' 'HEAD packages.gz' --ttl=86400
+for ttl in 5m ' 5' 08 -; do
+    expect 1 '' '' --ttl="$ttl"
+done
+expect 0 $'foo\nfoo-git\nbar'    'HEAD packages.gz,packages.gz' --ttl=0
+
+# patterns which start with -
+expect 0 'foo-git' '' --ttl=-1 -F -- -git
+expect 0 'foo-git' '' --ttl=-1 -P -- '-git$'
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:
