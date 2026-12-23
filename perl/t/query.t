@@ -125,13 +125,13 @@ subtest 'query: GET request path' => sub {
 subtest 'query: term is url-encoded' => sub {
     my @args = curl_args(query(type => 'search', term => 'foo bar/baz'));
 
-    is($args[-1], 'https://aur.test/rpc/v5/search/foo%20bar%2Fbaz', 'encoded term');
+    is($args[-1], 'https://aur.test/rpc/v5/search?arg=foo%20bar%2Fbaz', 'encoded term');
 };
 
 subtest 'query: by parameter' => sub {
     my @args = curl_args(query(type => 'search', term => 'foo', by => 'name-desc'));
 
-    is($args[-1], 'https://aur.test/rpc/v5/search/foo?by=name-desc', 'by appended');
+    is($args[-1], 'https://aur.test/rpc/v5/search?arg=foo&by=name-desc', 'by appended');
 };
 
 subtest 'query: RPC version and endpoint' => sub {
