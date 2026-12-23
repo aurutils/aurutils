@@ -14,7 +14,8 @@ use AUR::Query qw(urlencode query query_multi);
 
 # --- Fake curl ---
 # Prints its arguments on one line, separated by tabs. FAKE_CURL selects
-# failure modes: `fail` exits non-zero, `multi` prints two lines.
+# failure modes: `fail` exits non-zero, `multi` prints two lines, `large`
+# prints more lines than fit into a pipe (64 KiB on Linux).
 my $bindir = tempdir(CLEANUP => 1);
 {
     open my $fh, '>', "$bindir/curl" or die "$bindir/curl: $!";
@@ -23,6 +24,7 @@ my $bindir = tempdir(CLEANUP => 1);
 case $FAKE_CURL in
     fail)  echo 'curl: (22) The requested URL returned error: 503' >&2; exit 22 ;;
     multi) printf 'line1\nline2\n' ;;
+    large) awk 'BEGIN { for (i = 0; i < 100000; i++) print "line" i }' ;;
     *)     printf '%s\t' "$@"; printf '\n' ;;
 esac
 EOF
@@ -211,6 +213,16 @@ subtest 'query: multi-line response throws exit code 2' => sub {
     isa_ok($e, 'AUR::Exception');
     is($e->exit_code, 2, 'exit code 2');
     is($e->message, 'AUR::Query: response error (multi-line output)', 'message');
+};
+
+subtest 'query: large multi-line response is read completely' => sub {
+    local $ENV{FAKE_CURL} = 'large';
+    local $SIG{ALRM} = sub { die "timeout\n" };
+    alarm(20);
+    my ($e) = dies_stderr { query(type => 'info', term => 'foo') };
+    alarm(0);
+
+    is("$e", 'AUR::Query: response error (multi-line output)', 'message');
 };
 
 subtest 'query: no zombie process after an error' => sub {
