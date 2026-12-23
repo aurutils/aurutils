@@ -292,7 +292,7 @@ subtest 'query_multi: no terms dies' => sub {
 
 subtest 'query_multi: by croaks' => sub {
     eval { query_multi(type => 'search', terms => ['a'], by => 'name') };
-    ok($@, 'croaks on by');
+    like($@, qr/^query_multi: by is not supported/, 'croaks on by');
 };
 
 subtest 'query_multi: curl failure throws exit code 2' => sub {

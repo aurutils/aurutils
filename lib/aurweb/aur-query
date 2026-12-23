@@ -31,6 +31,11 @@ unless (caller) {
         exit(1);
     }
 
+    if (defined $opt_by and $opt_type ne 'search') {
+        say STDERR "$argv0: --by requires --type=search";
+        exit(1);
+    }
+
     if (not scalar(@ARGV)) {
         say STDERR "$argv0: at least one argument required";
         exit(1);

@@ -154,7 +154,7 @@ if no terms are given; C<by> is not supported (use C<query>).
 # XXX: this can also be used to split GET requests
 sub query_multi {
     my %args = (type => undef, terms => [], splitno => $aur_splitno, callback => undef, @_);
-    croak if defined $args{by}; # searches should be done with query()
+    croak 'query_multi: by is not supported' if defined $args{by}; # use query()
     
     if (scalar @{$args{terms}} == 0) {
         die 'query_multi: no search terms supplied';
