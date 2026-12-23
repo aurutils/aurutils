@@ -37,6 +37,7 @@ args_csv() {
 
 select_pkgspec() {
     awk -F'/' -v needle="$1" '{
+        sub(/[[:space:]]*#.*/, "")  # comments
         if (NF == 2 && $1 == needle) {
             print $2
         }
