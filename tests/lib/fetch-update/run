@@ -45,6 +45,57 @@ fetch() {
 setup
 ! fetch --results "$tmp"/none/results || fail '--results: no error'
 
+# A rebase which stopped with a conflict is an error on every run, until it is
+# aborted. --reset still works.
+setup
+commit foo 'local'
+for mode in --rebase --rebase --merge; do
+    ! fetch "$mode" --discard || fail "unfinished rebase: no error with $mode"
+done
+fetch || fail 'unfinished rebase: new commits were not retrieved'
+
+git -C foo rebase --abort
+[[ $(<foo/PKGBUILD) == 'local' ]] || fail 'local commit was lost'
+
+! fetch --rebase || fail 'conflict: no error'
+fetch --reset || fail 'unfinished rebase: --reset failed'
+[[ $(<foo/PKGBUILD) == 'upstream 2' ]] || fail 'unfinished rebase: foo was not reset'
+
+# --discard: staged changes are discarded
+for mode in --merge --rebase; do
+    setup
+    printf 'staged\n' >foo/PKGBUILD
+    git -C foo add PKGBUILD
+
+    fetch "$mode" --discard || fail "staged change: $mode --discard failed"
+    [[ $(<foo/PKGBUILD) == 'upstream 2' ]] || fail "staged change: $mode, foo was not updated"
+done
+
+# --discard: added files are kept. git-rebase does not run in this case.
+for mode in --merge --rebase; do
+    setup
+    printf 'added\n' >foo/added
+    git -C foo add added
+
+    if ! fetch "$mode" --discard; then
+        [[ $mode == --rebase ]] || fail 'added file: --merge --discard failed'
+    fi
+    [[ $(<foo/added) == 'added' ]] || fail "added file: removed with $mode"
+done
+
+# An unfinished merge or cherry-pick is an error, and its resolution is kept
+for cmd in merge cherry-pick; do
+    setup
+    fetch
+    commit foo 'local'
+    ! git -C foo "$cmd" origin/HEAD >/dev/null 2>&1 || fail "$cmd: no conflict"
+    printf 'resolved\n' >foo/PKGBUILD
+    git -C foo add PKGBUILD
+
+    ! fetch --merge --no-ff --discard || fail "unfinished $cmd: no error"
+    [[ $(<foo/PKGBUILD) == 'resolved' ]] || fail "unfinished $cmd: resolution was discarded"
+done
+
 exit $ret
 
 # vim: set et sw=4 sts=4 ft=sh:
