@@ -180,13 +180,13 @@ error. We can again resort to
 .PP
 .EX
     aur pkglist \-\-info | aur format \-f "%n\\t%m\\n" \-v |
-        gawk \-F'\\t' "{ if ($2 != '-') print $1; }"
+        gawk \-F'\\t' '$2 == "\-" { print $1 }'
 .EE
 .PP
 In case only a limited set of targets is needed,
 .B aur pkglist \-\-info
 can be replaced with
-.BR "aur pkglist <pattern> | aur query \-t info" .
+.BR "aur pkglist <pattern> | aur query \-t info \-" .
 .
 .SH SEE ALSO
 .BR aur\-search (1),
