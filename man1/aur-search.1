@@ -4,8 +4,9 @@ aur\-search \- search for AUR packages
 .
 .SH SYNOPSIS
 .SY "aur search"
-.OP \-adimnqrsv
+.OP \-adiJmnqrsv
 .OP \-k key
+.OP \-\-color when
 .IR keyword ...
 .YS
 .
@@ -48,14 +49,23 @@ interface.
 Only display package name, version and description.
 .
 .TP
-.BR \-r ", " \-\-json ", " \-\-raw
+.BR \-J ", " \-\-json ", " \-\-raw
 Display results as JSON.
 .
 .TP
-.B \-\-format\-stdin
-Format JSON from standard input, assumed to match
-.BR aur\-format (1)
-output.
+.BR \-r ", " \-\-reverse
+Reverse the order of results.
+.
+.TP
+.BI \-\-color= when
+Use colors in the output. If
+.I when
+is
+.BR auto ,
+the default, colors are used if standard output is a terminal, and if
+.BR always ,
+in every case. Any other value disables them, as does
+.BR AUR_DEBUG .
 .
 .TP
 .BR \-v ", " \-\-verbose
@@ -63,8 +73,8 @@ Display more package information.
 .
 .TP
 .BI "\-k " key "\fR,\fP \-\-key=" key
-Sort results via a key, defaulting to
-.IR Name .
+Sort results by a key, in ascending order. By default, results are not
+sorted.
 .IP
 Valid choices are \fIName\fR, \fIVersion\fR, \fINumVotes\fR,
 \fIDescription\fR (for brief output) or \fIName\fR, \fIPackageBase\fR,
@@ -91,7 +101,7 @@ Search by package submitter.
 Search by package name.
 .
 .TP
-.BR \-\-depends ", " \-\-makedepends ", " \-\-optdepends ", "  \-\-checkdepends ", " \-\-provides ", " \-\-conflicts ", "  \-\-replaces ", " \-\-groups ", " "\-\-comaintainers"
+.BR \-\-depends ", " \-\-makedepends ", " \-\-optdepends ", "  \-\-checkdepends ", " \-\-provides ", " \-\-conflicts ", "  \-\-replaces ", " \-\-keywords ", " \-\-groups ", " \-\-comaintainers
 Search for packages with keywords in
 .BR depends ,
 .BR makedepends ,
@@ -100,6 +110,7 @@ Search for packages with keywords in
 .BR provides ,
 .BR conflicts ,
 .BR replaces ,
+.BR keywords ,
 .BR groups
 and
 .BR comaintainers ,

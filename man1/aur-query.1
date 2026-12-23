@@ -6,7 +6,6 @@ aur\-query \- send requests to the aurweb RPC interface
 .SY "aur query"
 .OP \-t type
 .OP \-b by
-.OP \-n
 .IR pkgname " [" pkgname... ]
 .YS
 .
@@ -71,7 +70,9 @@ The URI of the AUR endpoint. Defaults to
 .TP
 .B AUR_QUERY_RPC
 The URI of the RPC interface. Defaults to
-.IR "$AUR_LOCATION/rpc/?v=5" .
+.IR $AUR_LOCATION/rpc .
+The version and the type of the request are appended to it, as in
+.IR /v5/info .
 .
 .TP
 .B AUR_QUERY_RPC_SPLITNO

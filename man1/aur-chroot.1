@@ -144,6 +144,20 @@ are checked in order:
 .br
 .BI /usr/share/devtools/makepkg.conf.d/<machine>.conf
 .
+.TP
+.BI \-x " NAME" "\fR,\fP \-\-suffix=" NAME
+The
+.I <suffix>
+component in the default paths of
+.B \-\-pacman\-conf
+and
+.BR \-\-makepkg\-conf .
+.BR aur\-build (1)
+sets it to the name of the repository, if specified with
+.B \-\-database
+or
+.BR AUR_REPO .
+.
 .SS makechrootpkg options
 .TP
 .BI \-\-cargs= ARGS "\fR,\fP \-\-makechrootpkg\-args=" ARGS
@@ -164,6 +178,18 @@ A default list of
 .BR makepkg (8)
 arguments can be listed with
 .BR "makechrootpkg \-\-help" .
+.
+.TP
+.BR \-A ", " \-\-ignorearch
+Ignore a missing or incomplete
+.I arch
+field in the build script.
+.RB ( makepkg " " \-\-ignorearch )
+.
+.TP
+.BR \-\-nocheck
+Do not run the check() function in the PKGBUILD.
+.RB ( makepkg " " \-\-nocheck )
 .
 .TP
 .B \-\-bind
