@@ -453,14 +453,14 @@ fi
 # Verify dependency tree (#20). The resulting queue is used for the build.
 # Use pacini to preprocess .SRCINFO to avoid CRLF (#1203)
 if (( graph )); then
-    if ! { while read -r pkg; do
-               [[ $pkg ]] && printf '%s\0' "$pkg/.SRCINFO"
-           done
-         } | xargs -0 cat -- | pacini | aur graph "${graph_args[@]}" REVERSE=1
+    # awk ends each file with a newline
+    if ! ( set -o pipefail
+           sed 's|$|/.SRCINFO|' "$tmp"/queue | xargs -d '\n' awk 1 | pacini | aur graph "${graph_args[@]}" REVERSE=1
+         ) >"$tmp"/graph
     then
         printf >&2 '%s: failed to verify dependency graph\n' "$argv0"
         exit 1
-    fi <"$tmp"/queue >"$tmp"/graph
+    fi
 
     # Recompute dependencies to include `provides` (#837)
     if ! tsort < "$tmp"/graph >"$tmp"/queue.graph; then
@@ -472,7 +472,10 @@ if (( graph )); then
     # It must match a directory which was retrieved and inspected. aurweb
     # rejects a .SRCINFO with a pkgbase other than the name of the repository:
     # a mismatch follows from local changes, or a remote other than the AUR.
-    if grep -Fxvf "$tmp"/queue "$tmp"/queue.graph >"$tmp"/queue.unknown; then
+    # Conversely, every package in the queue must be built.
+    sort "$tmp"/queue "$tmp"/queue.graph | uniq -u >"$tmp"/queue.unknown
+
+    if [[ -s $tmp/queue.unknown ]]; then
         printf >&2 '%s: pkgbase in .SRCINFO does not match a retrieved package:\n' "$argv0"
         mapfile -t unknown <"$tmp"/queue.unknown
         printf >&2 '%q\n' "${unknown[@]}"
