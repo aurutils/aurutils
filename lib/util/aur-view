@@ -67,7 +67,8 @@ while true; do
         --revision)
             shift; revision=$1 ;;
         --exclude)
-            shift; excludes+=("$1") ;;
+            # an empty pathspec matches all files
+            shift; excludes+=(":(exclude)${1:?--exclude: empty argument}") ;;
         --dump-options)
             printf -- '--%s\n' "${opt_long[@]}" ${AUR_DEBUG+"${opt_hidden[@]}"}
             printf -- '%s' "${opt_short}" | sed 's/.:\?/-&\n/g'
