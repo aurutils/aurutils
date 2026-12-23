@@ -2,7 +2,6 @@
 """ Rebuild AUR packages against newer dependencies
 """
 import json
-import fileinput
 import sys
 import os
 import subprocess
@@ -10,7 +9,6 @@ import tempfile
 import shutil
 
 from pwd import getpwnam
-from decimal import Decimal
 #from pyalpm import vercmp
 from srcinfo.parse import parse_srcinfo
 ARGV0 = 'rebuild'
@@ -68,54 +66,16 @@ def srcinfo_get_version(srcinfo):
         pkgver = data['pkgver']
         pkgrel = data['pkgrel']
 
-        if epoch is not None:
+        if epoch is not None and epoch != '0':
             return epoch + ':' + pkgver, pkgrel
         return pkgver, pkgrel
 
 
-def increase_decimal(decimal_number, increment, n_digits=2):
-    """Only increase the fractional part of a number.
+def increase_pkgrel(pkgrel):
+    """Increase the fractional part of pkgrel, e.g. 1 -> 1.1, 35.9 -> 35.10.
     """
-    # Convert the decimal number and increment to Decimal objects
-    decimal_num = Decimal(str(decimal_number))
-    inc = Decimal(str(increment))
-
-    # Calculate the increased decimal
-    increased_decimal = decimal_num + inc
-
-    # Convert the increased decimal to a formatted string with fixed precision
-    precision = '.' + str(n_digits) + 'f'
-    increased_decimal_str = format(increased_decimal, precision)
-
-    return increased_decimal_str
-
-
-def update_pkgrel(buildscript, pkgrel=None, increment=0.1):
-    """Update pkgrel in a PKGBUILD by a given increment.
-
-    Modifications assume a single caller and are not thread-safe.
-    """
-    n_digits = sum(ch.isdigit() for ch in str(increment).strip('0'))
-    new_pkgrel = None
-
-    # Creates PKGBUILD.bak which is deleted when `finput` is closed
-    with fileinput.input(buildscript, inplace=True) as finput:
-        for line in finput:
-            pkgrel_keyword = 'pkgrel='
-
-            if line.startswith(pkgrel_keyword):
-                # Extract and update the current pkgrel value
-                if pkgrel is None:
-                    pkgrel = float(line.split('=')[1])  # Only the last written pkgrel holds
-                new_pkgrel = increase_decimal(pkgrel, increment, n_digits)
-
-                # Replace the pkgrel value in the line
-                line = f'{pkgrel_keyword}{new_pkgrel}\n'
-
-            # Write the modified line to stdout (which redirects to the PKGBUILD file)
-            print(line, end='')
-
-    return new_pkgrel
+    rel, _, subrel = pkgrel.partition('.')
+    return f'{rel}.{int(subrel or 0) + 1}'
 
 
 # TODO: use vercmp to ensure rebuilds, abort reverse depends when depends fails (sync--ninja)
@@ -129,26 +89,26 @@ def rebuild_packages(repo_targets, db_name, start_dir, pkgver=False,
     if db_name is not None:
         build_cmd.extend(('--database', db_name))
 
+    # The build user can write to the package directory, e.g. create symbolic
+    # links: do not change files in it as root.
     if user is not None:
-        srcver_cmd = ['runuser', '-u', user, '--'] + srcver_cmd
+        as_user = ['runuser', '-u', user, '--']
+    else:
+        as_user = []
+
+    # Return value: targets (pkgbase) which failed to build
+    failed = []
 
     # Check that `pkgver` is consistent between local repository and .SRCINFO
-    rebuilds = {}
-
-    for pkgname, pkg in repo_targets.items():
-        # Only run once per pkgbase
-        if pkgname in rebuilds:
-            continue
-
+    for pkgbase, pkg in repo_targets.items():
         # Retrieve metdata from local repository entry
-        pkgbase = pkg['PackageBase']
-        pkgver, pkgrel = pkg['Version'].rsplit('-', 1)
+        db_pkgver, db_pkgrel = pkg['Version'].rsplit('-', 1)
         src_dir = os.path.join(start_dir, pkgbase)
 
         # Run pkgver() function for VCS packages
         if pkgver:
-            print(f'{ARGV0}: {pkgname}: updating pkgver with aur-srcver', file=sys.stderr)
-            for n, pkg_str in enumerate(run_readline(srcver_cmd, cwd=src_dir)):
+            print(f'{ARGV0}: {pkgbase}: updating pkgver with aur-srcver', file=sys.stderr)
+            for n, pkg_str in enumerate(run_readline([*as_user, *srcver_cmd], cwd=src_dir)):
                 if n > 0:
                     raise RuntimeError('ambiguous aur-srcver output')
                 src_pkgver, _ = pkg_str.decode('utf-8').split('\t')[1].rsplit('-', 1)
@@ -157,29 +117,22 @@ def rebuild_packages(repo_targets, db_name, start_dir, pkgver=False,
         else:
             src_pkgver, _ = srcinfo_get_version(os.path.join(src_dir, '.SRCINFO'))
 
-        buildscript = os.path.join(src_dir, 'PKGBUILD')
-        buildscript_backup = None
-
         # Increase subrelease level to avoid conflicts with intermediate PKGBUILD updates
-        if src_pkgver == pkgver:
-            # Set backup file for PKGBUILD
-            buildscript_backup = buildscript + '.tmp'
+        set_pkgrel = src_pkgver == db_pkgver
 
-            # Preserve permissions of PKGBUILD
-            bst = os.stat(buildscript)
-            shutil.copy2(buildscript, buildscript_backup)
-            shutil.chown(buildscript_backup, user=bst.st_uid)
+        if set_pkgrel:
+            new_pkgrel = increase_pkgrel(db_pkgrel)
 
-            new_pkgrel = update_pkgrel(buildscript, pkgrel=float(pkgrel), increment=0.1)
+            # The original is kept as PKGBUILD.tmp
+            subprocess.run([*as_user, 'sed', '-i.tmp', f's/^pkgrel=.*/pkgrel={new_pkgrel}/',
+                            'PKGBUILD'], check=True, cwd=src_dir)
 
             # Print bumped pkgrel to standard error
-            print(f'{ARGV0}: {pkgbase}: {pkgver}-{pkgrel} -> {pkgver}-{new_pkgrel}',
+            print(f'{ARGV0}: {pkgbase}: {db_pkgver}-{db_pkgrel} -> {db_pkgver}-{new_pkgrel}',
                   file=sys.stderr)
         else:
             print(f'{ARGV0}: {pkgbase}: source and local repository version differ', file=sys.stderr)
             print(f'{ARGV0}: {pkgbase}: using existing pkgver', file=sys.stderr)
-
-        failed = []
 
         # Build package with modified pkgrel
         try:
@@ -199,27 +152,26 @@ def rebuild_packages(repo_targets, db_name, start_dir, pkgver=False,
 
             # Build process completed successfully, remove backup PKGBUILD if it
             # was created above
-            if buildscript_backup is not None:
-                os.remove(buildscript_backup)
+            if set_pkgrel:
+                subprocess.run([*as_user, 'rm', '-f', 'PKGBUILD.tmp'], check=True, cwd=src_dir)
 
         except subprocess.CalledProcessError:
             # Build process failed, revert to unmodified PKGBUILD
-            if buildscript_backup is not None:
+            if set_pkgrel:
                 print(f'{ARGV0}: {pkgbase}: build failed, reverting PKGBUILD', file=sys.stderr)
-                os.replace(buildscript_backup, buildscript)
+                subprocess.run([*as_user, 'mv', '-f', 'PKGBUILD.tmp', 'PKGBUILD'],
+                               check=True, cwd=src_dir)
 
             # --fail-fast: if a package failed to build, consider remaining targets as failed
             if fail_fast:
                 print(f'{ARGV0}: {pkgbase}: build failed, exiting', file=sys.stderr)
-                # XXX: Preserve original order of inputs
-                return rebuilds, list(set(repo_targets) - set(rebuilds))
+                pkgbases = list(repo_targets)
+                return pkgbases[pkgbases.index(pkgbase):]
 
             # Mark rebuild as failure for later reporting to the user
             failed.append(pkgbase)
 
-        rebuilds[pkgname] = pkgbase
-
-    return rebuilds, failed
+    return failed
 
 
 def print_cached_packages(pkgnames):
@@ -253,6 +205,7 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
         build_args = ['--syncdeps', '--rmdeps', '--noconfirm']
 
     repo_targets_tmp = {}
+    failed = []
 
     # Read repository contents line by line to handle potentially large databases
     for pkg_str in run_readline(repo_cmd):
@@ -265,11 +218,12 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
                 'PackageBase': pkg['PackageBase'], 'Version': pkg['Version']
             }
 
-    # Restore order of command-line targets
+    # Restore order of command-line targets, with one entry per pkgbase
     repo_targets = {}
     for target in targets:
         if target in repo_targets_tmp:
-            repo_targets[target] = repo_targets_tmp[target]
+            pkg = repo_targets_tmp[target]
+            repo_targets.setdefault(pkg['PackageBase'], pkg)
 
     # Clone targets that are part of the local repository
     if len(repo_targets) > 0:
@@ -299,14 +253,14 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
             not_aur = list(set(repo_targets.keys()) - set(repo_targets_ordered.keys()))
 
             # Build in dependency order
-            rebuilds, failed = rebuild_packages(repo_targets_ordered, db_name, start_dir, 
-                                                pkgver, fail_fast, user, build_args)
+            failed = rebuild_packages(repo_targets_ordered, db_name, start_dir,
+                                      pkgver, fail_fast, user, build_args)
         else:
             not_aur = []
 
             # Build in sequential (argument) order
-            rebuilds, failed = rebuild_packages(repo_targets, db_name, start_dir, 
-                                                pkgver, fail_fast, user, build_args)
+            failed = rebuild_packages(repo_targets, db_name, start_dir,
+                                      pkgver, fail_fast, user, build_args)
 
         if len(not_aur) > 0:
             print(f'{ARGV0}: the following targets are not in AUR:', file=sys.stderr)
@@ -316,9 +270,7 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
             print(f'{ARGV0}: the following targets failed to build:', end=' ', file=sys.stderr)
             print(' '.join(failed), file=sys.stderr)
 
-        rest = list(set(targets) - set(rebuilds.keys()) - set(failed) - set(not_aur))
-    else:
-        rest = list(targets)
+    rest = [target for target in targets if target not in repo_targets_tmp]
 
     if len(rest) > 0:
         print(f'{ARGV0}: the following targets are unavailable in the local repository',
@@ -328,6 +280,9 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
         # Print any stale cached packages
         print(f'{ARGV0}: with cached entries:', file=sys.stderr)
         print_cached_packages(rest)
+
+    if len(failed) > 0:
+        sys.exit(1)
 
 
 # Parse user arguments when run directly
