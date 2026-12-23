@@ -80,21 +80,21 @@ install -m 0600 -o "$build_user" /dev/null "$ninja_dir"/graph || exit
 
 # 3. build queue ------------------------------------------------------------------>
 if [[ -s $ninja_dir/graph ]]; then
-    # XXX: The graph was written by the build user, and its names are not
-    # checked. A name is used as directory in AURDEST and as stamp file in
-    # $ninja_dir: with a path such as ../foo, both are outside of these.
+    # The graph was written by the build user. A name is used as directory in
+    # AURDEST and as stamp file in $ninja_dir: aur-sync--ninja exits if a name
+    # is not a package name (e.g. ../foo).
     aur sync--ninja "$AURDEST" <"$ninja_dir"/graph >"$ninja_dir"/build.ninja -- \
         env AUR_ASROOT=1 "${build_env[@]}" aur build "${build_args[@]}" || exit
 
     env NINJA_STATUS='[%s/%t] ' ninja -C "$ninja_dir" -k "$keep_going"
+    status=$?
 
     # The following is taken from aur-sync, but we want the build results always.
     #
     # Print all targets in dependency order
     NINJA_STATUS='[%s/%t] ' ninja -nC /var/empty -f "$ninja_dir"/build.ninja | \
-        # [\w@\.\-\+]: valid characters for pkgname
-        # alternative: [^\s]+ from rule `env -C ... > pkgbase.stamp`
-        pcregrep -o1 -o3 '(\[\d+/\d+\] )(.+?)([\w@\.\-\+]+)(\.stamp)' | while read -r status pkg
+        # command ends in `> pkgbase.stamp`, quoted by ninja if required (e.g. @)
+        sed -nE "s#^(\[[0-9]+/[0-9]+\]) .* > '?([^ /']+)\.stamp'?\$#\1 \2#p" | while read -r status pkg
     do
         if [[ -f $ninja_dir/$pkg.stamp ]]; then
             printf "${BOLD}${BLUE}%s${ALL_OFF} %s\t${BOLD}${GREEN}[OK]${ALL_OFF}\n" "$status" "$pkg"
@@ -102,4 +102,6 @@ if [[ -s $ninja_dir/graph ]]; then
             printf "${BOLD}${BLUE}%s${ALL_OFF} %s\t${BOLD}${RED}[FAIL]${ALL_OFF}\n" "$status" "$pkg"
         fi
     done | column -t
+
+    exit "$status"
 fi

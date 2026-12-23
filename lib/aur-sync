@@ -37,6 +37,7 @@ args_csv() {
 
 select_pkgspec() {
     awk -F'/' -v needle="$1" '{
+        sub(/[[:space:]]*#.*/, "")  # comments
         if (NF == 2 && $1 == needle) {
             print $2
         }
@@ -53,6 +54,15 @@ swap() {
 complement() {
     # empty set should not return 1
     grep -Fxvf "$@" || return $(( $? - 1 ))
+}
+
+# Relative paths are given to aur-build after changing the directory to AURDEST.
+# realpath is not used, as it resolves /dev/fd/N.
+abspath() {
+    case $1 in
+        [!/]*) printf '%s' "$PWD/$1" ;;
+            *) printf '%s' "$1" ;;
+    esac
 }
 
 trap_exit() {
@@ -205,9 +215,9 @@ while true; do
         --makechrootpkg-args|--cargs)
             shift; build_args+=(--cargs "$1") ;;
         --makepkg-conf)
-            shift; build_args+=(--makepkg-conf "$1") ;;
+            shift; build_args+=(--makepkg-conf "$(abspath "$1")") ;;
         --pacman-conf)
-            shift; build_args+=(--pacman-conf "$1")
+            shift; build_args+=(--pacman-conf "$(abspath "$1")")
             filter_args+=(--config "$1") ;;
         --pkgver)
             build_args+=(--pkgver) ;;
@@ -216,10 +226,10 @@ while true; do
         -U|--user)
             shift; build_args+=(--user "$1") ;;
         --pool)
-            shift; build_args+=(--pool "$1") ;;
+            shift; build_args+=(--pool "$(abspath "$1")") ;;
         # build options (devtools)
         -D|--directory)
-            shift; build_args+=(--directory "$1") ;;
+            shift; build_args+=(--directory "$(abspath "$1")") ;;
         --bind)
             shift; build_args+=(--bind "$1") ;;
         --bind-rw)
@@ -285,9 +295,10 @@ fi
   IFS=: read -r _ db_path
   IFS=: read -r _ _
   IFS=: read -r _ _
-} < <(aur build "${build_args[@]}" "${build_repo_args[@]}" --status)
+} < <(aur build "${build_args[@]}" "${build_repo_args[@]}" --status) || true
 
-# Print an error if `build --status` fails (#1151)
+# Print an error if `build --status` fails (#1151). In this case, `read` fails
+# as well: do not exit there.
 if ! wait "$!"; then
     printf >&2 '%s: error: failed to read build configuration\n' "$argv0"
     exit 1
@@ -516,9 +527,8 @@ elif (( AUR_SYNC_USE_NINJA )); then
     else
         # Print all targets in dependency order
         NINJA_STATUS='[%s/%t] ' ninja -nC /var/empty -f "$ninja_dir"/build.ninja | \
-            # [\w@\.\-\+]: valid characters for pkgname
-            # alternative: [^\s]+ from rule `env -C ... > pkgbase.stamp`
-            pcregrep -o1 -o3 '(\[\d+/\d+\] )(.+?)([\w@\.\-\+]+)(\.stamp)' | while read -r status pkg
+            # command ends in `> pkgbase.stamp`, quoted by ninja if required (e.g. @)
+            sed -nE "s#^(\[[0-9]+/[0-9]+\]) .* > '?([^ /']+)\.stamp'?\$#\1 \2#p" | while read -r status pkg
         do
             if [[ -f $ninja_dir/$pkg.stamp ]]; then
                 printf "${BOLD}${BLUE}%s${ALL_OFF} %s\t${BOLD}${GREEN}[OK]${ALL_OFF}\n" "$status" "$pkg"
