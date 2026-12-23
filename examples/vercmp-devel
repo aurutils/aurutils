@@ -21,8 +21,9 @@ tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXXX") || exit
 trap 'rm -rf "$tmp"' EXIT
 
 # Retrieve a list of the local repository contents. The repository
-# can be specified with the usual aur-repo arguments.
-aur repo --list "$@" | tee "$tmp"/db | filter_vcs - >"$tmp"/vcs
+# can be specified with the usual aur-repo arguments. aur-fetch and
+# aur-srcver use pkgbase.
+aur repo --format '%b\t%v\n' "$@" | sort -u | tee "$tmp"/db | filter_vcs - >"$tmp"/vcs
 
 # Update `epoch:pkgver-pkgrel` for each target with `aur-srcver`.
 # This runs `makepkg`, cloning upstream to the latest revision. The
