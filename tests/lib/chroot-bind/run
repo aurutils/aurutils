@@ -1,0 +1,37 @@
+#!/bin/bash
+# Check the bind mounts which aur-chroot adds for file:// repositories.
+#
+# AUR_PACMAN_AUTH is set to a stub that prints its arguments: arch-nspawn and
+# makechrootpkg are not run.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+unset AUR_DEBUG
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    cat >&2 "$tmp"/log
+    exit 1
+}
+
+mkdir -p "$tmp"/chroot/root "$tmp"/cache
+touch "$tmp"/makepkg.conf
+cat >"$tmp"/pacman.conf <<EOF_CONF
+[options]
+CacheDir = $tmp/cache
+[custom]
+Server = file:///home/x:y
+EOF_CONF
+cat >"$tmp"/auth <<'EOF_STUB'
+#!/bin/bash
+printf '%s\n' "$@"
+EOF_STUB
+chmod +x "$tmp"/auth
+
+# Output of the commands is written to stderr
+AUR_PACMAN_AUTH=$tmp/auth aur chroot --update --build --directory "$tmp"/chroot \
+    --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf 2>"$tmp"/log ||
+    fail 'aur-chroot failed'
+
+# systemd-nspawn takes : as separator between source and destination
+grep -qxF -- '--bind-ro=/home/x\:y' "$tmp"/log || fail 'arch-nspawn: ":" is not escaped'
+grep -qxF -- '-D/home/x\:y' "$tmp"/log || fail 'makechrootpkg: ":" is not escaped'
