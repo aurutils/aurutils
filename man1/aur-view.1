@@ -46,11 +46,6 @@ generate diffs with
 .BR git\-diff (1)
 or
 .BR git\-log (1).
-Any changes to
-.B .SRCINFO
-and
-.B .gitignore
-files are ignored.
 .
 .SH OPTIONS
 .TP
@@ -76,7 +71,14 @@ in the
 .BR git\-diff (1)
 or
 .BR git\-log (1)
-output. Can be specified multiple times.
+output. The path is relative to the repository, and may contain
+wildcards. Wildcards also match
+.BR / .
+A leading
+.B :
+has no special meaning, unlike in other
+.BR git (1)
+pathspecs. Can be specified multiple times.
 .
 .TP
 .B \-\-no\-patch

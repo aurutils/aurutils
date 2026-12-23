@@ -1,0 +1,134 @@
+#!/bin/bash
+# Check that aur-view shows the changes to a package since it was last
+# inspected.
+#
+# The packages (foo, bar) are git repositories in a temporary directory.
+# AUR_PAGER prints the diffs that aur-view presents for inspection.
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    exit 1
+}
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+# files written by aur-view; no attributes or settings of the user
+export AUR_VIEW_DB=$tmp/db XDG_CONFIG_HOME=$tmp/config
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@localhost
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@localhost
+unset AUR_CONFIRM_PAGER
+
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nfind "$1" -type f -exec cat {} +\n' >"$tmp"/pager
+chmod +x "$tmp"/pager
+export AUR_PAGER=$tmp/pager
+
+commit() {
+    git -C "$tmp/$1" add -A && git -C "$tmp/$1" commit -q -m "$2"
+}
+
+view() {
+    env -C "$tmp" aur view "$@" >"$tmp"/changes
+}
+
+# the last inspected revision is the first one
+reset_view() {
+    local pkg
+    for pkg in foo bar; do
+        git -C "$tmp/$pkg" rev-parse version1 >"$AUR_VIEW_DB/$pkg" || exit
+    done
+}
+
+shown() {
+    grep -Fxq -e "$1" "$tmp"/changes
+}
+
+mkdir "$AUR_VIEW_DB" || exit
+for pkg in foo bar; do
+    git init -q -b master "$tmp/$pkg" || exit
+    printf 'pkgname=%s\n' "$pkg" >"$tmp/$pkg"/PKGBUILD
+    printf 'pkgbase = %s\n' "$pkg" >"$tmp/$pkg"/.SRCINFO
+    commit "$pkg" 'version 1' || exit
+    git -C "$tmp/$pkg" tag version1 || exit
+
+    printf 'build() { %s; }\n' "$pkg" >>"$tmp/$pkg"/PKGBUILD
+    printf 'pkgver = 2\n' >>"$tmp/$pkg"/.SRCINFO
+    commit "$pkg" 'version 2' || exit
+done
+
+# --exclude: only the specified file is left out
+for format in diff log; do
+    reset_view
+    view --format "$format" --exclude .SRCINFO foo ||
+        fail "aur-view --format $format --exclude failed"
+    shown '+build() { foo; }' ||
+        fail "--format $format --exclude: the change to PKGBUILD is not shown"
+    ! shown '+pkgver = 2' ||
+        fail "--format $format --exclude: the change to .SRCINFO is shown"
+done
+
+# --exclude: the value can not select files instead
+reset_view
+view --exclude :/.SRCINFO foo || fail 'aur-view --exclude :/.SRCINFO failed'
+shown '+build() { foo; }' ||
+    fail '--exclude :/.SRCINFO: the change to PKGBUILD is not shown'
+
+# --exclude: an empty pathspec matches all files
+reset_view
+! view --exclude '' foo 2>/dev/null ||
+    fail "aur-view --exclude '' did not fail"
+
+# A file with a NUL byte is binary for git, but bash runs it
+printf '\0\nprepare() { foo; }\n' >>"$tmp"/foo/PKGBUILD
+commit foo 'version 3' || exit
+
+for format in diff log; do
+    reset_view
+    view --format "$format" foo || fail "aur-view --format $format failed"
+    shown '+prepare() { foo; }' ||
+        fail "--format $format: the change to PKGBUILD with a NUL byte is not shown"
+done
+
+# A merge commit with a change that is in neither of its parents
+git -C "$tmp"/foo checkout -q -b side version1 &&
+    git -C "$tmp"/foo commit -q --allow-empty -m side &&
+    git -C "$tmp"/foo checkout -q master &&
+    git -C "$tmp"/foo merge -q --no-commit side &>/dev/null || exit
+printf 'package() { foo; }\n' >>"$tmp"/foo/PKGBUILD
+commit foo 'merge' || exit
+
+for format in diff log; do
+    reset_view
+    view --format "$format" foo || fail "aur-view --format $format failed"
+    shown '+package() { foo; }' ||
+        fail "--format $format: the change in a merge commit is not shown"
+done
+
+reset_view
+view --format log --no-patch foo || fail 'aur-view --no-patch failed'
+! grep -q '^diff --git' "$tmp"/changes || fail '--no-patch: a patch is shown'
+
+# A trailing slash, as added by shell completion
+reset_view
+view foo/ || fail 'aur-view foo/ failed'
+shown '+build() { foo; }' || fail 'foo/: the changes to foo are not shown'
+[[ $(<"$AUR_VIEW_DB"/foo) == "$(git -C "$tmp"/foo rev-parse HEAD)" ]] ||
+    fail 'foo/: foo is not marked as inspected'
+
+# --arg-file: the last line may have no newline
+reset_view
+printf 'foo\nbar' >"$tmp"/queue
+view --arg-file "$tmp"/queue || fail 'aur-view --arg-file failed'
+for pkg in foo bar; do
+    shown "+build() { $pkg; }" ||
+        fail "--arg-file: the changes to $pkg are not shown"
+done
+
+# An invalid option prints the usage
+env -C "$tmp" aur view --format=invalid foo >/dev/null 2>"$tmp"/errors
+[[ $? == 1 ]] || fail 'aur-view --format=invalid did not exit with status 1'
+grep -q '^usage: view ' "$tmp"/errors ||
+    fail 'aur-view --format=invalid did not print the usage'
