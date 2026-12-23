@@ -266,6 +266,15 @@ for pkg in "${!packages[@]}"; do
             fi
         fi
 
+        # Do not take a work tree with conflict markers as up to date, or
+        # discard the resolution of a conflict.
+        if [[ $pkg_sync == @(merge|rebase) ]] &&
+               [[ -d $pkg/.git/rebase-merge || -d $pkg/.git/rebase-apply ||
+                  -f $pkg/.git/MERGE_HEAD   || -f $pkg/.git/CHERRY_PICK_HEAD ]]; then
+            warn '%s: unfinished merge or rebase, see git-status\n' "$pkg"
+            exit 1
+        fi
+
         # Retrieve new upstream commits
         git fetch origin || exit
 
@@ -288,7 +297,7 @@ for pkg in "${!packages[@]}"; do
 
                 if sync_should_merge "$upstream" "$dest" "$pkg"; then
                     if (( discard )); then
-                        git checkout ./
+                        git checkout HEAD -- ./
                     fi
 
                     git rebase "${rebase_args[@]}" "$upstream"
@@ -299,7 +308,7 @@ for pkg in "${!packages[@]}"; do
 
                 if sync_should_merge "$upstream" "$dest" "$pkg"; then
                     if (( discard )); then
-                        git checkout ./
+                        git checkout HEAD -- ./
                     fi
 
                     git merge "${merge_args[@]}" "$upstream"

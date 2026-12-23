@@ -98,7 +98,11 @@ when specified.
 .IP
 .B Warning:
 If a rebase does not apply cleanly, the user is expected to fix any
-issues occurring in the git repository before continuing. A rebase may
+issues occurring in the git repository before continuing. Until then,
+.B aur\-fetch
+exits with an error for
+.BR \-\-sync=rebase " and " \-\-sync=merge .
+A rebase may
 also inadvertently keep malicious commits that Trusted Users have
 removed from the git history. The
 .B \-\-rebase
@@ -140,22 +144,18 @@ uncommitted changes may cause the operation to fail. Furthermore,
 .B git\-rebase
 expects a clean work tree.
 .IP
-With
-.BR \-\-sync=merge ,
-the
+The
 .B \-\-discard
 option checks if new upstream commits are available with
 .BR git\-merge\-base .
-If so, uncommited changes are discarded with
+If so, uncommitted changes, staged or not, are discarded with
 .BR git\-checkout .
-.IP
-With
-.BR \-\-sync=rebase ,
-the
-.B \-\-discard
-option runs
-.BR git\-checkout
-unconditionally.
+Files which are not part of the last commit are kept;
+.BR git\-rebase (1)
+fails if such a file is staged. If a merge or
+cherry-pick was not completed, nothing is discarded, and
+.B aur\-fetch
+exits with an error.
 .
 .TP
 .BR \-\-existing
