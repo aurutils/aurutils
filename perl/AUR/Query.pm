@@ -112,8 +112,9 @@ sub query_curl {
 
 Send a GET request for one term, such as C<< type => 'search' >>, and
 return the response string. C<by> selects the search field (for example
-C<name-desc>). If C<callback> is given, the response is passed to it and
-its result is returned instead. Dies if no term is given.
+C<name-desc>), and is ignored for other types. If C<callback> is given,
+the response is passed to it and its result is returned instead. Dies if
+no term is given.
 
 =cut
 
@@ -147,7 +148,7 @@ if no terms are given; C<by> is not supported (use C<query>).
 # XXX: this can also be used to split GET requests
 sub query_multi {
     my %args = (type => undef, terms => [], splitno => $aur_splitno, callback => undef, @_);
-    croak if defined $args{by}; # searches should be done with query()
+    croak 'query_multi: by is not supported' if defined $args{by}; # use query()
     
     if (scalar @{$args{terms}} == 0) {
         die 'query_multi: no search terms supplied';

@@ -29,6 +29,12 @@ cnt=$(aur query -t info aurutils - - </dev/null | jq .resultcount)
 aur query aurutils
 (( $? == 1 )) || exit
 
+# --by is only valid for searches
+for type in info suggest; do
+    aur query -t "$type" --by name aurutils
+    (( $? == 1 )) || exit
+done
+
 # no arguments specified
 aur query -t info
 (( $? == 1 )) || exit
