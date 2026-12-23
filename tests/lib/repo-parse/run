@@ -23,19 +23,24 @@ diff -u <(aur format -F '%n\t%v\n' core.json) \
 
 # test formatting options applicable to pacman repositories
 fmt_p=('f' 'F' 'r')
-fmt_c=('a' 'b' 'c' 'C' 'd' 'D' 'e' 'g' 'M' 'n' 'O' 'P' 'U' 'v')
+fmt_c=('a' 'b' 'c' 'C' 'd' 'D' 'e' 'M' 'n' 'O' 'P' 'U' 'v')
 
 for f in "${fmt_p[@]}" "${fmt_c[@]}"; do
-    cnt=$(aur format core.json --format "$f\n" | awk NF | wc -l)
+    cnt=$(aur format core.json --format "%$f\n" | awk NF | wc -l)
     (( cnt > 0 ))
 done
 
+# no package in core has groups
+groups=$(printf '%s\n' %FILENAME% foo-1-1-any.pkg.tar.zst %NAME% foo %GROUPS% bar baz |
+    aur repo-parse --json - | aur format --format '%g\n')
+[[ $groups == 'bar baz' ]]
+
 # option checks
-aur repo-parse || err=$?
+err=0; aur repo-parse || err=$?
 [[ $err == 1 ]]
-aur repo-parse -p /does/not/exist --list || err=$?
+err=0; aur repo-parse -p /does/not/exist --list || err=$?
 [[ $err == 2 ]]
-aur repo-parse -p /home/not_a_database.db --list || err=$?
+err=0; aur repo-parse -p /home/not_a_database.db --list || err=$?
 [[ $err == 2 ]]
 
 # --json output with varying number of packages
@@ -53,16 +58,16 @@ json_cnt4=$(aur repo-parse -p "$core_files_path" --search 'aaaaaaaa' --json)
 aur repo-parse -p "$core_files_path" --json -s '^a' | jq '. | length' >/dev/null
 
 # --attr arguments
-aur repo-parse -p "$core_files_path" --attr '' || err=$?
+err=0; aur repo-parse -p "$core_files_path" --attr '' || err=$?
 [[ $err == 2 ]]
-aur repo-parse -p "$core_files_path" --attr 'notafield' || err=$?
+err=0; aur repo-parse -p "$core_files_path" --attr 'notafield' || err=$?
 [[ $err == 2 ]]
 list_cnt1=$(aur repo-parse -p "$core_files_path" --attr Name | wc -l)
 list_cnt2=$(aur repo-parse -p "$core_files_path" --list | wc -l)
 (( list_cnt1 == list_cnt2 ))
 
 # --search arguments
-aur repo-parse -p "$core_files_path" --list --search --search-by '' || err=$?
+err=0; aur repo-parse -p "$core_files_path" --list --search x --search-by '' || err=$?
 [[ $err == 2 ]]
-aur repo-parse -p "$core_files_path" --list --search --search-by 'notafield' || err=$?
+err=0; aur repo-parse -p "$core_files_path" --list --search x --search-by 'notafield' || err=$?
 [[ $err == 2 ]]

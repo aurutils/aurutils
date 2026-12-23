@@ -14,7 +14,7 @@ printf '%s\n' >&2 "$*"
 cd "$tmp"
 
 # RPC query (set intersection)
-aur search --format '%n\n' "$@" | sort >"$tmp"/a
+aur search --json "$@" | aur format -f '%n\n' | sort >"$tmp"/a
 
 # Website query
 curl -s "https://aur.archlinux.org/packages?K=$(paste_args '+' "$@")" | \

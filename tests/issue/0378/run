@@ -38,17 +38,17 @@ repo-add "$tmp3/$tmp3_uid".db.tar
 { IFS=: read -r _ repo
   IFS=: read -r _ root
   IFS=: read -r _ path
-} < <(env - AUR_REPO="$tmp1_uid" aur repo --status --config "$tmp1"/pacman.conf)
+} < <(env -u AUR_DBROOT -u AUR_DBEXT AUR_ENV=/dev/null AUR_REPO="$tmp1_uid" aur repo --status --config "$tmp1"/pacman.conf)
 [[ $repo == "$tmp1_uid" ]]
 
 { IFS=: read -r _ repo
   IFS=: read -r _ root
   IFS=: read -r _ path
-} < <(env - AUR_REPO="$tmp2_uid" aur repo --status --config "$tmp1"/pacman.conf)
+} < <(env -u AUR_DBROOT -u AUR_DBEXT AUR_ENV=/dev/null AUR_REPO="$tmp2_uid" aur repo --status --config "$tmp1"/pacman.conf)
 [[ $repo == "$tmp2_uid" ]]
 
 { IFS=: read -r _ repo
   IFS=: read -r _ root
   IFS=: read -r _ path
-} < <(env - AUR_REPO="$tmp3_uid" aur repo --status --config "$tmp1"/pacman.conf)
+} < <(env -u AUR_DBROOT -u AUR_DBEXT AUR_ENV=/dev/null AUR_REPO="$tmp3_uid" aur repo --status --config "$tmp1"/pacman.conf)
 [[ $repo == "$tmp3_uid" ]]
