@@ -37,7 +37,20 @@ export AUR_MIRROR=file://$tmp/mirror.git AUR_ROOT=$tmp/aur AUR_LOCATION=file://$
 mkdir "$tmp"/clones
 cd "$tmp"/clones
 
+# Only the given packages are configured in AUR_ROOT, also if the first run
+# has none which is in the mirror
+branches() {
+    git -C "$AUR_ROOT" config --get-all remote.origin.fetch | sort | tr '\n' ' '
+}
+refspec='+refs/heads/%s:refs/remotes/origin/%s '
+
+aur fetch--mirror unknown >/dev/null 2>&1
+# shellcheck disable=SC2059
+[[ $(branches) == "$(printf "$refspec" main main)" ]]
+
 aur fetch--mirror --lclone foo >/dev/null 2>&1
+# shellcheck disable=SC2059
+[[ $(branches) == "$(printf "$refspec" foo foo main main)" ]]
 
 for mode in merge rebase reset; do
     commit_foo "foo $mode"
@@ -66,3 +79,19 @@ AUR_FETCH_USE_MIRROR=1 aur fetch --merge --results "$tmp"/results foo bar >/dev/
 [[ $(subject foo) == 'foo mirror' ]]
 [[ $(subject bar) == 'bar 1' ]]
 grep -q "^clone:.*:$(git -C "$tmp"/src rev-parse bar):file://$PWD/bar\$" "$tmp"/results
+
+# If the list of packages can not be updated, aur-fetch exits with an error
+# and the next run does not use an empty list.
+cp "$AUR_ROOT"/remote-pkgbase "$tmp"/remote-pkgbase
+touch -d '1 hour ago' "$AUR_ROOT"/remote-pkgbase
+commit_foo 'foo offline'
+mv "$tmp"/mirror.git "$tmp"/offline.git
+
+err=0
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo >/dev/null 2>&1 || err=$?
+(( err ))
+cmp "$AUR_ROOT"/remote-pkgbase "$tmp"/remote-pkgbase
+
+mv "$tmp"/offline.git "$tmp"/mirror.git
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo >/dev/null 2>&1
+[[ $(subject foo) == 'foo offline' ]]

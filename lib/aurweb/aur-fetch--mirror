@@ -33,8 +33,9 @@ git_active_remotes() {
 # XXX: this includes refs/heads (which we do not use) but unlike
 # git-config this accepts multiple arguments in one call
 git_set_branches() {
-    git remote set-branches origin --add "$AUR_MIRROR_BRANCH" # ensure at least 1 remote
-    sort -u | xargs -d '\n' git remote set-branches origin
+    { printf '%s\n' "$AUR_MIRROR_BRANCH" # ensure at least 1 remote
+      grep -vFx -e '' -e '*'             # `git remote add` sets '*'
+    } | sort -u | xargs -d '\n' git remote set-branches origin
 }
 
 git_ls_remote_ttl() {
@@ -42,7 +43,10 @@ git_ls_remote_ttl() {
     printf -v now '%(%s)T' -1
 
     if ! cachetime=$(stat -c %Y "$1" 2>/dev/null) || (( now > (cachetime + ttl) )); then
-        git ls-remote origin 'refs/heads/*' | awk -F/ '{print $3}' >"$1"
+        # Keep the previous list, and its age, if the mirror is not available
+        ( set -o pipefail
+          git ls-remote origin 'refs/heads/*' | awk -F/ '{print $3}' >"$1".part )
+        mv -f -- "$1".part "$1"
     fi
 }
 
