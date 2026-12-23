@@ -1,6 +1,7 @@
 PREFIX ?= /usr
 SHRDIR ?= $(PREFIX)/share
 .PHONY: bash install-bash install-zsh
+.DELETE_ON_ERROR:
 
 ZSH_SITE_FUNCTIONS = \
 	zsh/_aur \

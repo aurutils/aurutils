@@ -25,12 +25,57 @@ parse_loop() {
 ret=0
 have_optdump=(aur-build aur-chroot aur-fetch aur-pkglist aur-repo aur-repo-filter aur-srcver aur-sync aur-vercmp aur-view)
 for cmd in "${have_optdump[@]}"; do
-      aurcmd=$(find "${BASH_SOURCE%/*}/../lib" -name $cmd)
+      aurcmd=$(find "${BASH_SOURCE%/*}/../lib" -name "$cmd")
 
-      diff --color -U0 --label "$aurcmd Options" --label "$aurcmd Loop" \
+      diff --color -U0 --label "$aurcmd Loop" --label "$aurcmd Options" \
         <(bash --pretty-print -O extglob "$aurcmd" | parse_loop | sort) \
         <(AUR_DEBUG=1 command "$aurcmd" --dump-options 2>/dev/null | sort)
       ((ret|=$?))
 done
+
+# print the options in the zsh completion in the format of --dump-options, with
+# a colon if the option takes an argument
+zsh_options() {
+  # shellcheck disable=SC2016
+  zsh -fc '_arguments() { printf "%s\n" "$@" }
+           fpath=() words=()
+           source "$1" >/dev/null
+           "_aur-$2"' zsh "${BASH_SOURCE%/*}/../completions/zsh/_aur" "$1" |
+    sed -nE '/^(\([^)]*\))?\*?--?[A-Za-z][A-Za-z-]*[=:[]/ {
+      s/^(\([^)]*\))?\*?(--?[A-Za-z][A-Za-z-]*)=?(\[[^]]*\])?(:?).*/\2\4/p
+    }' | sort -u
+}
+
+report() {
+  if [[ $3 ]]; then
+      printf >&2 '%s: zsh completion: %s: %s\n' "$1" "$2" "${3//$'\n'/ }"
+      ret=1
+  fi
+}
+
+if hash zsh 2>/dev/null; then
+  export PERL5LIB=${BASH_SOURCE%/*}/../perl
+
+  for cmd in "${have_optdump[@]}" aur-{depends,format,query,repo-parse,search}; do
+      aurcmd=$(find "${BASH_SOURCE%/*}/../lib" -name "$cmd")
+      offered=$(zsh_options "${cmd#aur-}")
+
+      if [[ ! $offered ]]; then
+          report "$cmd" 'no options found' "_$cmd"
+          continue
+      fi
+      # AUR_DEBUG adds hidden options, such as alternate spellings. They may be
+      # in the completion, but are not required.
+      report "$cmd" 'unknown options' "$(comm -23 <(printf '%s\n' "$offered") \
+          <(AUR_DEBUG=1 "$aurcmd" --dump-options 2>/dev/null | sort))"
+
+      # aur-pkglist -u is deprecated
+      report "$cmd" 'missing options' "$(comm -13 <(printf '%s\n' "$offered") \
+          <(env -u AUR_DEBUG "$aurcmd" --dump-options 2>/dev/null | sort) |
+          if [[ $cmd == aur-pkglist ]]; then grep -vx -e -u; else cat; fi)"
+  done
+else
+  echo >&2 'zsh not found, zsh completion is not checked'
+fi
 
 exit $ret

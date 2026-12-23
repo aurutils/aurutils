@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux
     steps:
-      - run: pacman -Syu --noconfirm base base-devel shellcheck git
+      - run: pacman -Syu --noconfirm base base-devel shellcheck git zsh
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false

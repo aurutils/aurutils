@@ -10,7 +10,7 @@ _aur_completion()
 
 EOF
 source ./command_opts.sh
-default_opts
+default_opts || exit
 cat <<'EOF'
 
     # complete subcommands
