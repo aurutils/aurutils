@@ -18,14 +18,16 @@ if [[ -f ${diffs[0]} ]]; then
 
     # Remove diffs from remaining targets (new or unchanged dirs)
     mapfile -t pkgbases < <(
-        printf '%s\n' "${pkgbases[@]}" | filter_packages "${diffs[@]%%.*}")
+        printf '%s\n' "${pkgbases[@]}" | filter_packages "${diffs[@]%.*}")
 fi >&2
 
 # Show remaining targets in a concatenated fashion
 if (( ${#pkgbases[@]} )); then
     # Only print files in the git repository
-    find -L "${pkgbases[@]}" -prune -exec sh -c 'git -C "$1" ls-files -z | env -C "$1" xargs -0r realpath -z' sh {} \; |
-        grep -Ezv '.SRCINFO|.gitignore' | xargs -0r bat --paging=always
+    find -L "${pkgbases[@]}" -prune -exec sh -c '
+        git -C "$1" ls-files -z -- . ":!.SRCINFO" ":!.gitignore" |
+            env -C "$1" xargs -0r realpath -z --' sh {} \; |
+        xargs -0r bat --paging=always
 fi >&2
 
 # Show an exit prompt
