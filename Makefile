@@ -33,20 +33,7 @@ shellcheck: aur
 test: aur shellcheck
 # tests which run the source tree's lib/ through `aur`, with AUR_EXEC_PATH
 # and PERL5LIB set here and ~/.config/aurutils/env ignored
-	@$(TEST_ENV) tests/lib/build-sync/run
-	@$(TEST_ENV) tests/lib/depends/run
-	@$(TEST_ENV) tests/lib/exit-code/run
-	@$(TEST_ENV) tests/lib/fetch-attributes/run
-	@$(TEST_ENV) tests/lib/fetch-auto/run
-	@$(TEST_ENV) tests/lib/fetch-mirror/run
-	@$(TEST_ENV) tests/lib/format/run
-	@$(TEST_ENV) tests/lib/graph/run
-	@$(TEST_ENV) tests/lib/query/run
-	@$(TEST_ENV) tests/lib/repo-parse/run
-	@$(TEST_ENV) tests/lib/sync-ninja/run
-	@$(TEST_ENV) tests/lib/sync-view/run
-	@$(TEST_ENV) tests/lib/tmpdir/run
-	@$(TEST_ENV) tests/lib/view-attributes/run
+	@set -e; for t in tests/lib/*/run; do $(TEST_ENV) "$$t"; done
 
 # tests which use script paths directly
 	@tests/parseopt-consistency
