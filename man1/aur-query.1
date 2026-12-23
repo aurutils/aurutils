@@ -82,7 +82,8 @@ info-type requests. Defaults to
 This value should not be set higher than 5000, the maximum amount of
 package results in an
 .B info
-request.
+request. Requests are also split if the message body would exceed
+128000 bytes.
 .
 .TP
 .B AUR_QUERY_RPC_VERSION

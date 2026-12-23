@@ -260,6 +260,20 @@ subtest 'query_multi: splitno equal to number of terms' => sub {
     is(scalar @responses, 1, 'one request');
 };
 
+subtest 'query_multi: size of request data' => sub {
+    # 47 bytes per term with &arg[]=, 235000 bytes for 5000 terms
+    my @terms = map { sprintf('%040d', $_) } 1..6000;
+    my @data  = map { (curl_args($_))[-1] }
+        query_multi(type => 'info', terms => [@terms], splitno => 5000);
+
+    is(scalar(grep { length($_) > 128000 } @data), 0, 'at most 128000 bytes');
+    is(join('', @data), join('', map { "&arg[]=$_" } @terms), 'all terms sent in order');
+
+    # a single term is not split
+    my @responses = query_multi(type => 'info', terms => ['a' x 130000, 'b']);
+    is(scalar @responses, 2, 'term over the limit is sent alone');
+};
+
 subtest 'query_multi: default splitno' => sub {
     local $AUR::Query::aur_splitno = 1;
     # Default argument is evaluated per call

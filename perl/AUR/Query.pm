@@ -67,6 +67,7 @@ our $aur_location = $ENV{AUR_LOCATION}  // 'https://aur.archlinux.org';
 our $aur_rpc      = $ENV{AUR_QUERY_RPC} // $aur_location . "/rpc";
 our $aur_rpc_ver  = $ENV{AUR_QUERY_RPC_VERSION} // 5;
 our $aur_splitno  = $ENV{AUR_QUERY_RPC_SPLITNO} // 5000;
+our $aur_data_max = 128000;  # Linux limits an argument to 131072 bytes
 
 =head2 urlencode($str)
 
@@ -145,9 +146,10 @@ sub query {
 =head2 query_multi(type => $type, terms => \@terms, splitno => $n, callback => $callback)
 
 Send POST requests for many terms, such as C<< type => 'info' >>, with at
-most C<splitno> terms per request, and return the list of responses (or
-of C<callback> results, if given). The C<@terms> array is emptied. Dies
-if no terms are given; C<by> is not supported (use C<query>).
+most C<splitno> terms and 128000 bytes of data per request, and return
+the list of responses (or of C<callback> results, if given). The
+C<@terms> array is emptied. Dies if no terms are given; C<by> is not
+supported (use C<query>).
 
 =cut
 
@@ -159,12 +161,17 @@ sub query_multi {
     if (scalar @{$args{terms}} == 0) {
         die 'query_multi: no search terms supplied';
     }
+    my @terms = map { '&arg[]=' . urlencode($_) } splice(@{$args{terms}});
     my @results;
 
-    # n-ary queue processing (aurweb term limit)
-    while (my @next = splice(@{$args{terms}}, 0, $args{splitno})) {
-        my $data;
-        map { $data .= '&arg[]=' . urlencode($_) } @next;
+    # n-ary queue processing (aurweb term limit, size of a curl argument)
+    while (@terms) {
+        my $data = shift(@terms);
+
+        for (2..$args{splitno}) {
+            last if not @terms or length($data) + length($terms[0]) > $aur_data_max;
+            $data .= shift(@terms);
+        }
 
         # XXX: let callback handle both @results and $response (aur-search union/intersection)
         my $response = query_curl("$aur_rpc/v$aur_rpc_ver/$args{type}", '--data-raw', $data);
