@@ -26,6 +26,7 @@ fail() {
 # answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
 export PATH=$PWD/../../bin:$PATH
 export AUR_TEST_FIXTURE=$data/aur.json
+export AUR_ASROOT=1  # if the tests are run as root
 
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
@@ -56,10 +57,11 @@ export AURDEST=$tmp/aurdest XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data
 export AUR_LOCATION=file://$tmp/aur
 unset AUR_FETCH_USE_MIRROR AUR_SYNC_USE_NINJA AUR_VIEW_DB AUR_CONFIRM_PAGER
 
+# sync [OPTION...]
 # --no-provides: aur-repo-filter reads the sync databases of the host
 sync() {
     aur sync --pacman-conf "$tmp"/pacman.conf --database test \
-        --no-provides --no-build foo 2>"$tmp"/stderr
+        --no-provides --no-build "$@" foo 2>"$tmp"/stderr
 }
 
 # The inspection is aborted: the build files were retrieved, but not read.
@@ -90,6 +92,31 @@ queue=$(AUR_PAGER=true sync) ||
     fail 'aur-sync failed with fulfilled dependencies'
 [[ $queue == "$AURDEST/bar"$'\n'"$AURDEST/foo" ]] ||
     fail "unexpected queue: $queue"
+
+# A .SRCINFO without a newline at the end is not joined with the next one
+printf '%s' "$(<"$data"/bar-2.SRCINFO)" >"$AURDEST"/bar/.SRCINFO
+
+queue=$(AUR_PAGER=true sync --continue) ||
+    fail 'aur-sync failed with an unterminated .SRCINFO'
+[[ $queue == "$AURDEST/bar"$'\n'"$AURDEST/foo" ]] ||
+    fail "unexpected queue with an unterminated .SRCINFO: $queue"
+
+# No package is dropped from the queue if its .SRCINFO is empty or missing
+: >"$AURDEST"/bar/.SRCINFO
+
+if AUR_PAGER=true sync --continue >/dev/null; then
+    fail 'aur-sync succeeded with an empty .SRCINFO'
+fi
+grep -q 'pkgbase in .SRCINFO does not match a retrieved package' "$tmp"/stderr ||
+    fail 'no diagnostic for an empty .SRCINFO'
+rm -- "$AURDEST"/bar/.SRCINFO
+
+if AUR_PAGER=true sync --continue >/dev/null; then
+    fail 'aur-sync succeeded without .SRCINFO'
+fi
+grep -q 'failed to verify dependency graph' "$tmp"/stderr ||
+    fail 'no diagnostic for a missing .SRCINFO'
+cp "$data"/bar-2.SRCINFO "$AURDEST"/bar/.SRCINFO || exit
 
 # The pkgbase of foo does not match its repository: the build queue only
 # contains directories which were retrieved and inspected.

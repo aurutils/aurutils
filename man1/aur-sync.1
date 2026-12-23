@@ -145,6 +145,10 @@ The verification is based on the
 .B .SRCINFO
 files of the retrieved packages, takes place after their inspection, and
 defines the order in which packages are built.
+.B aur\-sync
+exits if a package in the queue is not found in these files, for example
+if a repository has no
+.BR .SRCINFO .
 .
 .TP
 .BR \-\-nover ", " \-\-no\-ver
