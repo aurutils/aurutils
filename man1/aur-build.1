@@ -84,7 +84,13 @@ If this value differs from the repository root (see
 .BR \-\-root )
 symbolic links are maintained, and the root contains links to
 all packages referenced by the repository. This requires a file
-system that supports symbolic links.
+system that supports symbolic links. With
+.BR \-\-chroot ,
+the pool is mounted read-only in the container.
+.IP
+A pool can be shared by several repositories, but they should not build
+the same version of a package: the file in the pool is replaced, and no
+longer matches the database of the other repository.
 .
 .TP
 .BR \-f ", " \-\-force

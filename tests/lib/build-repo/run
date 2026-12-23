@@ -30,7 +30,8 @@ OPTIONS=(!debug)
 PKGEXT=.pkg.tar.gz
 EOF_CONF
 
-# makepkg: each build has a different checksum
+# makepkg: each build has a different checksum. With STUB_SIGN, packages are
+# signed (makepkg --sign).
 cat >bin/makepkg <<EOF_STUB
 #!/bin/bash
 [[ ! \$GNUPGHOME || -d \$GNUPGHOME ]] || exit 1
@@ -43,6 +44,7 @@ for p in "\${pkgname[@]}"; do
     printf '%s = %s\n' pkgname "\$p" pkgbase "\$pkgname" pkgver "\$pkgver-\$pkgrel" \\
         arch "\$arch" size 1 builddate "\$(wc -l <'$tmp'/builds)" >'$tmp'/.PKGINFO
     bsdtar -czf "\$pkg" -C '$tmp' .PKGINFO || exit
+    [[ ! \$STUB_SIGN ]] || echo sig >"\$pkg".sig
 done
 EOF_STUB
 cat >bin/auth <<EOF_STUB
@@ -133,6 +135,17 @@ ln root/custom.db.tar.gz db.previous
 build --no-sync --new -a queue.a || fail '--new'
 [[ root/custom.db.tar.gz -ef db.previous ]] || fail '--new: existing entry was replaced'
 
+# A signature is removed if the package is built again without one
+for pool in '' pool; do
+    reset
+    STUB_SIGN=1 build --no-sync ${pool:+--pool="$pool"} -a queue.a || fail 'signed build'
+    [[ -f root/a-1-1-any.pkg.tar.gz.sig ]] || fail 'signature does not exist'
+    build --no-sync --force ${pool:+--pool="$pool"} -a queue.a || fail 'unsigned build'
+
+    sigs=$(find root pool -name '*.sig') || fail 'find failed'
+    [[ ! $sigs ]] || fail "signature of the previous package: $sigs"
+done
+
 # --arg-file: last entry without a terminator
 printf 'a\nb' >queue.newline
 printf 'a\0b' >queue.null
@@ -156,3 +169,18 @@ if (( EUID != 0 )); then
         expect_builds "$dir is not writable"
     done
 fi
+
+# --chroot with --pool: the pool is available in the container
+reset
+mkdir pool/x:y
+build --chroot --directory=chroot --pool=pool/x:y -a queue.a || fail '--chroot --pool'
+pool=$(realpath pool)/'x\:y'
+grep -F arch-nspawn auth.log | grep -qF -- " --bind-ro=$pool " ||
+    fail '--chroot --pool: pool is not mounted for the update'
+grep -F makechrootpkg auth.log | grep -qF -- " -D$pool " ||
+    fail '--chroot --pool: pool is not mounted for the build'
+
+reset
+build --chroot --directory=chroot --pool=root -a queue.a || fail '--chroot --pool, same as root'
+! grep -qF -- "--bind-ro=$(realpath root) --bind-ro" auth.log ||
+    fail '--chroot --pool: the root is mounted twice'
