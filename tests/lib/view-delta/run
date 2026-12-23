@@ -1,0 +1,55 @@
+#!/bin/bash
+# Check that examples/view-delta shows every file of a new package, except
+# .SRCINFO and .gitignore.
+#
+# python3.11 was inspected before and has a diff, python3 is new. delta is
+# replaced by cat, and bat by a command which prints its arguments.
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+view_delta=$PWD/../../../examples/view-delta
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    exit 1
+}
+
+tmp=$(mktemp -d) || exit
+tmp=$(realpath "$tmp") || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir "$tmp"/bin "$tmp"/view || exit
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nshift\nprintf "%%s\\n" "$@"\n' >"$tmp"/bin/bat
+chmod +x "$tmp"/bin/bat
+delta() { cat; }
+export -f delta
+
+for pkg in python3 python3.11; do
+    git init -q -b master "$tmp/$pkg" || exit
+    touch "$tmp/$pkg"/PKGBUILD "$tmp/$pkg"/.SRCINFO "$tmp/$pkg"/.gitignore
+    ln -s "$tmp/$pkg" "$tmp"/view || exit
+done
+printf 'changes to python3.11\n' >"$tmp"/view/python3.11.diff
+
+# Names which match .SRCINFO in part, or are options of realpath. The script
+# of python3 is a link: the file it points to is used for the build.
+files=(PKGBUILD -s --help x.SRCINFO.install fix.gitignore.patch)
+(cd "$tmp"/python3 && touch -- "${files[@]}" && ln -s .SRCINFO python3.install) || exit
+
+for pkg in python3 python3.11; do
+    git -C "$tmp/$pkg" add -A || exit
+done
+
+PATH=$tmp/bin:$PATH bash "$view_delta" "$tmp"/view </dev/null >"$tmp"/output 2>&1
+grep -Fxq 'changes to python3.11' "$tmp"/output ||
+    fail 'the changes to python3.11 are not shown'
+! grep -Fq "$tmp"/python3.11/ "$tmp"/output ||
+    fail 'files of python3.11 are shown in addition to its changes'
+
+for file in "${files[@]}"; do
+    grep -Fxq -e "$tmp/python3/$file" "$tmp"/output ||
+        fail "python3: $file is not shown"
+done
+[[ $(grep -Fxc "$tmp"/python3/.SRCINFO "$tmp"/output) == 1 ]] ||
+    fail 'python3: the link python3.install is not shown, or .SRCINFO is'
+! grep -Fxq "$tmp"/python3/.gitignore "$tmp"/output ||
+    fail 'python3: .gitignore is shown'
