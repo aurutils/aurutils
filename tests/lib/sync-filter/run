@@ -1,0 +1,90 @@
+#!/bin/bash
+# Check which packages aur-sync removes from the queue.
+#
+# The AUR lists foo, which depends on bar>=2, and bar 2-1 (see ../sync-view).
+# aur-repo-filter is replaced: it prints the names in $tmp/provided, as if
+# these were found in a sync database, or fails if there is no such file.
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+data=$PWD/../sync-view/data
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    [[ ! -s $tmp/stderr ]] || cat >&2 "$tmp"/stderr
+    exit 1
+}
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+# answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
+export PATH=$PWD/../../bin:$PATH
+export AUR_TEST_FIXTURE=$data/aur.json
+export AUR_ASROOT=1  # if the tests are run as root
+
+mkdir "$tmp"/bin "$tmp"/repo || exit
+printf '#!/bin/sh\ncat "%s"\n' "$tmp"/provided >"$tmp"/bin/aur-repo-filter
+chmod +x "$tmp"/bin/aur-repo-filter
+export AUR_EXEC_PATH=$tmp/bin:$AUR_EXEC_PATH
+
+# build files, not retrieved with --continue
+export AURDEST=$tmp/aurdest XDG_CONFIG_HOME=$tmp/config
+mkdir -p "$AURDEST"/{foo,bar} "$XDG_CONFIG_HOME" || exit
+cp "$data"/foo.SRCINFO   "$AURDEST"/foo/.SRCINFO || exit
+cp "$data"/bar-2.SRCINFO "$AURDEST"/bar/.SRCINFO || exit
+
+printf '[options]\n[test]\nServer = file://%s\n' "$tmp"/repo >"$tmp"/pacman.conf
+
+# local_repo NAME VERSION: replace the packages in the local repository
+local_repo() {
+    rm -rf -- "$tmp"/db
+    mkdir -p "$tmp/db/$1-$2" || exit
+    printf '%%FILENAME%%\n%s\n\n%%NAME%%\n%s\n\n%%BASE%%\n%s\n\n%%VERSION%%\n%s\n\n' \
+        "$1-$2-any.pkg.tar.zst" "$1" "$1" "$2" >"$tmp/db/$1-$2"/desc
+    bsdtar -czf "$tmp"/repo/test.db.tar.gz -C "$tmp"/db "$1-$2" || exit
+    ln -sf test.db.tar.gz "$tmp"/repo/test.db
+}
+
+sync() {
+    aur sync --pacman-conf "$tmp"/pacman.conf --database test \
+        --continue --no-view --no-build "$@" 2>"$tmp"/stderr
+}
+
+# expect QUEUE ARG...: check the queue (pkgbase, separated by spaces)
+expect() {
+    local queue paths
+    paths=$(sync "${@:2}") || fail "aur-sync failed (${*:2})"
+    queue=$(awk -F/ '{ printf "%s%s", s, $NF; s = " " }' <<< "$paths")
+
+    [[ $queue == "$1" ]] ||
+        fail "unexpected queue: $queue (expected: $1, arguments: ${*:2})"
+}
+
+# bar is provided by another repository
+local_repo other 1-1
+echo bar >"$tmp"/provided
+expect 'foo' foo
+expect 'bar foo' foo bar
+
+# bar is up to date in the local repository
+local_repo bar 2-1
+expect 'foo' foo
+
+# bar is provided by a different package in the local repository
+local_repo bar-git 1-1
+expect 'foo' foo
+
+# Ignore file: names with an optional repository, and comments
+: >"$tmp"/provided
+local_repo other 1-1
+
+for line in 'bar' 'test/bar' 'bar # comment' 'bar# a/b' $'test/bar\t# a/b'; do
+    printf '# comment\n\n%s\n' "$line" >"$tmp"/ignore
+    expect 'foo' --ignore-file "$tmp"/ignore foo
+    grep -qxF 'sync: packages ignored: bar' "$tmp"/stderr ||
+        fail "unexpected list of ignored packages for ${line@Q}"
+done
+
+for line in '#bar' '# bar' 'other/bar' 'other/bar # bar'; do
+    printf '%s\n' "$line" >"$tmp"/ignore
+    expect 'bar foo' --ignore-file "$tmp"/ignore foo
+done

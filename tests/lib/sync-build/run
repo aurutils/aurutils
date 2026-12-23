@@ -1,0 +1,102 @@
+#!/bin/bash
+# Check how aur-sync runs aur-build.
+#
+# aur-build is replaced: it prints a repository with --status, and otherwise
+# writes its working directory and arguments to $tmp/log. The AUR lists foo,
+# which depends on bar>=2, and bar 2-1 (see ../sync-view).
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+data=$PWD/../sync-view/data
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    [[ ! -s $tmp/stderr ]] || cat >&2 "$tmp"/stderr
+    exit 1
+}
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+# answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
+export PATH=$PWD/../../bin:$PATH
+export AUR_TEST_FIXTURE=$data/aur.json
+export AUR_ASROOT=1  # if the tests are run as root
+
+mkdir "$tmp"/{bin,cwd,db,repo} || exit
+cat >"$tmp"/bin/aur-build <<'EOF_BUILD'
+#!/bin/bash
+tmp=$(dirname "$(dirname "$0")")
+
+if [[ ${*: -1} == --status ]]; then
+    [[ ! -v FAIL_STATUS ]] || exit 1
+    printf '%s\n' repo:test root:"$tmp"/repo path:"$tmp"/repo/test.db.tar.gz makepkg:- pacman:-
+else
+    printf '%s\n' "$PWD" "$@" >>"$tmp"/log
+    [[ ${PWD##*/} != "$FAIL_BUILD" ]]
+fi
+EOF_BUILD
+chmod +x "$tmp"/bin/aur-build
+export AUR_EXEC_PATH=$tmp/bin:$AUR_EXEC_PATH
+
+# local repository without packages of the same name
+printf '%%FILENAME%%\nother\n\n%%NAME%%\nother\n\n%%VERSION%%\n1-1\n' >"$tmp"/db/desc
+bsdtar -czf "$tmp"/repo/test.db.tar.gz -C "$tmp"/db desc || exit
+
+# build files, not retrieved with --continue
+export AURDEST=$tmp/aurdest XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state
+unset AUR_SYNC_USE_NINJA
+mkdir -p "$AURDEST"/{foo,bar} || exit
+cp "$data"/foo.SRCINFO   "$AURDEST"/foo/.SRCINFO || exit
+cp "$data"/bar-2.SRCINFO "$AURDEST"/bar/.SRCINFO || exit
+
+sync() {
+    rm -f -- "$tmp"/log
+    aur sync --continue --no-view --no-provides "$@" foo 2>"$tmp"/stderr
+}
+
+# Relative paths in options are relative to the directory of aur-sync, which
+# is not the working directory of aur-build.
+cd "$tmp"/cwd || exit
+
+for opt in pacman-conf makepkg-conf pool directory; do
+    for path in file ../link/../file /dev/fd/0 "$tmp/a b"; do
+        case $path in
+            /*) expected=$path ;;
+             *) expected=$tmp/cwd/$path ;;
+        esac
+        sync --"$opt" "$path" >/dev/null || fail "aur-sync failed (--$opt $path)"
+
+        [[ $(head -n 1 "$tmp"/log) == "$AURDEST" ]] ||
+            fail 'aur-build was not run in AURDEST'
+        grep -qxF -- "$expected" "$tmp"/log ||
+            fail "aur-build was run without $expected (--$opt $path)"
+    done
+done
+
+# aur-build --status fails: no output
+if FAIL_STATUS=1 sync >/dev/null; then
+    fail 'aur-sync succeeded although aur-build --status failed'
+fi
+grep -q 'failed to read build configuration' "$tmp"/stderr ||
+    fail 'no diagnostic for aur-build --status'
+
+# A build with ninja fails: all packages are listed, in dependency order. The
+# AUR has a package with a name that is quoted by ninja, and AURDEST looks
+# like the name of a stamp file.
+if ! type -P ninja >/dev/null; then
+    printf >&2 '%s: ninja is not installed, test skipped\n' "${BASH_SOURCE[0]}"
+    exit 0
+fi
+
+export AUR_TEST_FIXTURE=$tmp/aur.json AURDEST="$tmp/a > b.stamp"
+sed 's/"bar/"bar@1/' "$data"/aur.json >"$tmp"/aur.json
+mkdir -p "$AURDEST"/{foo,bar@1} || exit
+sed 's/bar/bar@1/' "$data"/foo.SRCINFO   >"$AURDEST"/foo/.SRCINFO
+sed 's/bar/bar@1/' "$data"/bar-2.SRCINFO >"$AURDEST"/bar@1/.SRCINFO
+touch "$AURDEST"/{foo,bar@1}/PKGBUILD
+
+if AUR_SYNC_USE_NINJA=1 USER=test FAIL_BUILD=foo sync >"$tmp"/stdout; then
+    fail 'aur-sync succeeded although a build failed'
+fi
+diff -u <(printf '%s\n' '[1/2] bar@1 [OK]' '[2/2] foo [FAIL]') \
+        <(awk '/\[(OK|FAIL)\]$/ { print $1, $2, $3 }' "$tmp"/stdout) >"$tmp"/stderr ||
+    fail 'unexpected summary of ninja'
