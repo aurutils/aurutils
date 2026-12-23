@@ -25,6 +25,12 @@ cnt=$(aur query -t info - aurutils - </dev/null | jq .resultcount)
 cnt=$(aur query -t info aurutils - - </dev/null | jq .resultcount)
 (( cnt == 1 )) || exit
 
+# search terms with a slash, and restricted to the name
+cnt=$(aur query -t search 'pacman/aur' | jq .resultcount)
+(( cnt == 1 )) || exit
+cnt=$(aur query -t search --by name 'pacman/aur' | jq .resultcount)
+(( cnt == 0 )) || exit
+
 # type is mandatory
 aur query aurutils
 (( $? == 1 )) || exit

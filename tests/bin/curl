@@ -11,8 +11,9 @@
 #
 #   POST <rpc>/v5/info          Name is one of the names in --data-raw
 #   GET  <rpc>/v5/info/NAME     Name is NAME
-#   GET  <rpc>/v5/search/TERM   TERM is part of Name or Description
-#                               (with ?by=name: part of Name)
+#   GET  <rpc>/v5/search?arg=TERM
+#                               TERM is part of Name or Description
+#                               (with &by=name: part of Name)
 #
 # As with aurweb, a search for a TERM of less than two characters results
 # in an error response. Any other request is not supported, and an error.
@@ -49,9 +50,10 @@ for (my $i = 0; $i < @ARGV; $i++) {
 }
 defined $url or unsupported();
 
-# URL: <rpc>/v5/TYPE, <rpc>/v5/TYPE/TERM or <rpc>/v5/TYPE/TERM?by=BY
-my ($path, $by) = split(/\?by=/, $url, 2);
-my ($type, $term) = $path =~ m{/rpc/v\d+/([^/]+)(?:/(.*))?$} or unsupported();
+# URL: <rpc>/v5/info, <rpc>/v5/info/NAME or <rpc>/v5/search?arg=TERM[&by=BY]
+my ($path, $params) = split(/\?/, $url, 2);
+my ($type, $name) = $path =~ m{/rpc/v\d+/([^/]+)(?:/([^/]+))?$} or unsupported();
+my %param = map { split(/=/, $_, 2) } split(/&/, $params // '');
 
 # Select packages with $is_match, or respond with $error
 my ($is_match, $error);
@@ -64,15 +66,14 @@ if ($type eq 'info' and defined $data) {
     }
     $is_match = sub { my $pkg = shift; exists $names{$pkg->{Name}} };
 }
-elsif ($type eq 'info' and defined $term) {
-    my $name = urldecode($term);
-
+elsif ($type eq 'info' and defined $name) {
+    $name = urldecode($name);
     $is_match = sub { my $pkg = shift; $pkg->{Name} eq $name };
 }
-elsif ($type eq 'search' and defined $term) {
-    my $str = lc urldecode($term);
+elsif ($type eq 'search' and not defined $name and defined $param{arg}) {
+    my $str = lc urldecode($param{arg});
     my $contains = sub { my $field = shift; index(lc($field // ''), $str) >= 0 };
-    $by //= 'name-desc';
+    my $by = $param{by} // 'name-desc';
 
     if (length($str) < 2) {
         $error = 'Query arg too small.';

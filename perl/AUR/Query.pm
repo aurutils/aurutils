@@ -112,8 +112,9 @@ sub query_curl {
 
 Send a GET request for one term, such as C<< type => 'search' >>, and
 return the response string. C<by> selects the search field (for example
-C<name-desc>). If C<callback> is given, the response is passed to it and
-its result is returned instead. Dies if no term is given.
+C<name-desc>), and is ignored for other types. If C<callback> is given,
+the response is passed to it and its result is returned instead. Dies if
+no term is given.
 
 =cut
 
@@ -124,10 +125,15 @@ sub query {
         die 'query: no search term supplied';
     }
     my $term = urlencode($args{term});
-    my $path = "$aur_rpc/v$aur_rpc_ver/$args{type}/$term";
+    my $path = "$aur_rpc/v$aur_rpc_ver/$args{type}";
 
-    if (defined $args{by}) {
-        $path = join('?by=', $path, $args{by});
+    # aur.archlinux.org responds with 404 if a term in the path has a slash,
+    # also if encoded as %2F
+    if ($args{type} eq 'search') {
+        $path .= "?arg=$term";
+        $path .= "&by=$args{by}" if defined $args{by};
+    } else {
+        $path .= "/$term";
     }
     my $response = query_curl($path);
 

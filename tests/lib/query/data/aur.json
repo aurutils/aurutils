@@ -3,6 +3,7 @@
   "results": [
     {
       "Name": "aurutils",
+      "Description": "helper tools for pacman/AUR",
       "PackageBase": "aurutils",
       "Version": "22.2-1"
     },
