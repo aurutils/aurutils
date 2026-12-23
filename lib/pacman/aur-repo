@@ -124,16 +124,14 @@ while read -r key _ value; do
             pacman_dbpath=${value%/}
             ;;
         Server=file://*)
-            value=${value#file://}
-
-            conf_file_serv[$section]=$value
-            conf_file_path[$section]=$value/$section.${db_ext:-db}
-            ;;&
+            # pacman tries servers in order, use the first
+            if [[ ! ${conf_file_serv[$section]} ]]; then
+                conf_file_serv[$section]=${value#file://}
+                conf_file_path[$section]=${value#file://}/$section.${db_ext:-db}
+            fi ;;&
         Server=*://*)
-            conf_sync_serv[$section]=$value
-
-            if [[ $section == "$db_name" ]] && [[ ! $db_root ]]; then
-                db_root=$value
+            if [[ ! ${conf_sync_serv[$section]} ]]; then
+                conf_sync_serv[$section]=$value
             fi ;;
     esac
 done < <(pacman-conf "${conf_args[@]}")
@@ -181,7 +179,6 @@ if [[ ! $db_name ]]; then
 
     case ${#conf_file_repo[@]} in
         1) db_name=${conf_file_repo[0]}
-           db_root=${db_root:-${conf_file_serv[$db_name]}}  # --root takes precedence
            ;;
         0) printf >&2 '%s: no file:// repository configured\n' "$err_prefix"
            exit 2
@@ -198,6 +195,14 @@ if [[ ! $db_name ]]; then
 # check $db_name is a configured pacman repository (local or remote, #1113)
 elif ! [[ ${conf_sync_serv[$db_name]} ]]; then
     printf >&2 "warning: repository %s not configured\n" "$db_name"
+fi
+
+# --root takes precedence, then file:// servers
+if [[ ! $db_root ]]; then
+    db_root=${conf_file_serv[$db_name]}
+fi
+if [[ ! $db_root ]]; then
+    db_root=${conf_sync_serv[$db_name]}
 fi
 
 # basic file checks
