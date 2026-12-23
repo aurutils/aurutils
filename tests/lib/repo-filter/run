@@ -1,0 +1,103 @@
+#!/bin/bash
+# Check the output and exit status of aur-repo-filter. pacsift, pacinfo and
+# unbuffer are replaced; vercmp is that of pacman.
+#
+# The repository extra has foo 1-1, which provides bar=1 and qux, and
+# replaces baz.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir "$tmp"/bin
+# selected with FAKE_PACSIFT. By default, foo satisfies every input.
+cat >"$tmp"/bin/pacsift <<'EOF_PACSIFT'
+#!/bin/sh
+case $FAKE_PACSIFT in
+    fail)    echo >&2 'error: no valid sync dbs configured.'
+             exit 1 ;;
+    none)    exit 0 ;;
+    warning) echo >&2 "warning: config pacman.conf line 1: unknown option 'Foo'" ;;
+esac
+echo extra/foo
+EOF_PACSIFT
+
+cat >"$tmp"/bin/pacinfo <<'EOF_PACINFO'
+#!/bin/sh
+ret=0
+while IFS= read -r pkg; do
+    if [ "$pkg" = extra/foo ] && [ "$FAKE_PACINFO" != fail ]; then
+        printf '%-15s %s\n' Name: foo Base: foo Repository: extra Version: 1-1 \
+            Description: 'Name: a Provides: b' Provides: bar=1 Provides: qux Replaces: baz
+        echo
+    else
+        echo >&2 "Unable to find package '$pkg'"
+        ret=1
+    fi
+done
+exit $ret
+EOF_PACINFO
+
+# The command has a terminal for standard output and standard error
+cat >"$tmp"/bin/unbuffer <<'EOF_UNBUFFER'
+#!/bin/sh
+exec "$@" 2>&1
+EOF_UNBUFFER
+chmod +x "$tmp"/bin/*
+export PATH=$tmp/bin:$PATH
+unset FAKE_PACSIFT FAKE_PACINFO
+
+ret=0
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    cat >&2 "$tmp"/stderr
+    ret=1
+}
+
+# expect <code> <output> <input>...: run aur-repo-filter, compare status and output
+expect() {
+    local code=$1 output=$2 err=0 res
+    shift 2
+    res=$(printf '%s\n' "$@" | aur repo-filter 2>"$tmp"/stderr) || err=$?
+
+    if [[ $err != "$code" || ${res//$'\n'/ } != "$output" ]]; then
+        fail "$* ${FAKE_PACSIFT-}: exit $err, output '$res', expected $code, '$output'"
+    fi
+}
+
+# only names in the input are printed, and not those which foo replaces
+expect 0 'foo'         foo
+expect 0 'foo'         foo baz
+expect 0 'bar foo qux' foo bar qux
+
+# no results: pacinfo exits with 1 if it is run
+FAKE_PACSIFT=none expect 0 '' foo
+
+# warnings are not package names
+FAKE_PACSIFT=warning expect 0 'foo' foo
+grep -q '^warning: config' "$tmp"/stderr || fail 'no warning'
+! grep -q 'Unable to find' "$tmp"/stderr || fail 'pacinfo was run on a warning'
+
+# xargs exits with 123 if the command fails
+FAKE_PACSIFT=fail expect 123 '' foo
+grep -q '^error: no valid sync dbs' "$tmp"/stderr || fail 'no error message'
+FAKE_PACINFO=fail expect 1 '' foo
+
+# Without unbuffer and without a terminal: warning. The directory has only
+# the commands which are used.
+mkdir "$tmp"/path
+for cmd in aur env bash sh getopt xargs awk sort uniq vercmp; do
+    ln -s "$(type -P "$cmd")" "$tmp"/path/ || exit
+done
+ln -s "$tmp"/bin/pac* "$tmp"/path/ || exit
+
+err=0
+if { : </dev/tty; } 2>/dev/null; then
+    res=$(echo foo | PATH=$tmp/path "$(type -P setsid)" -w aur repo-filter 2>"$tmp"/stderr) || err=$?
+else
+    res=$(echo foo | PATH=$tmp/path aur repo-filter 2>"$tmp"/stderr) || err=$?
+fi
+[[ $err == 0 && ! $res ]] || fail "no terminal: exit $err, output '$res', expected 0"
+grep -q 'warning: no terminal available' "$tmp"/stderr || fail 'no terminal: no warning'
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:

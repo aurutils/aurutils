@@ -25,23 +25,20 @@ satisfies() {
     # Support `unbuffer` if redirecting from `/dev/tty` is insufficient (#1051)
     if command -v unbuffer >/dev/null; then
         unbuffer  xargs -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
+
+    # No controlling terminal, e.g. with cron or CI
+    elif ! { : </dev/tty; } 2>/dev/null; then
+        printf >&2 '%s: warning: no terminal available, install expect (unbuffer)\n' "$argv0"
     else
-        # No controlling terminal, e.g. with cron or CI
-        if ! { : </dev/tty; } 2>/dev/null; then
-            printf >&2 '%s: warning: no terminal available, install expect (unbuffer)\n' "$argv0"
-        fi
         </dev/tty xargs -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
     fi
 }
 
 provides() {
-    #global info_args
-    pacinfo "${info_args[@]}" | awk -F'[:<=>]' '
-        /Name:/       { pkgname=$2; }
-        /Repository:/ { repo=$2
-                        print repo, pkgname, pkgname; }
-        /Provides:/   { print repo, pkgname, $2; }
-        /Replaces:/   { print repo, pkgname, $2; }
+    awk '
+        $1 == "Name:"       { pkgname=$2; }
+        $1 == "Repository:" { print $2, pkgname, pkgname; repo=$2; }
+        $1 == "Provides:"   { sub(/=.*/, "", $2); print repo, pkgname, $2; }
     '
 }
 
@@ -127,23 +124,21 @@ fi
 # checks for a package satisfying this condition. Results are printed
 # as "repository/package", and piped to pacinfo to relate the names of
 # the original provides to its corresponding package(s).
-satisfies "${strset[@]}" | provides | while read -r repo package virtual; do
-    if [[ ${pkgset[$package]} ]]; then
-        printf '%s\n' "$package"
-    fi
+#
+# unbuffer also writes the warnings of pacsift to standard output. Selected
+# packages may provide names which are not in the input.
+set -o pipefail
+satisfies "${strset[@]}" | awk '/^[^ ]+\/[^ ]+$/ { print; next } NF { print >"/dev/stderr" }' |
+    pacinfo "${info_args[@]}" | provides | while read -r repo package virtual
+do
+    constraint=${pkgset[$virtual]}
+
+    [[ $constraint ]] || continue
 
     if [[ $virtual != "$package" ]]; then
-        version=${pkgset[$virtual]:-1}
-    else
-        continue
+        printf >&2 'dependency %s%s satisfied by %s/%s\n' "$virtual" "${constraint#1}" "$repo" "$package"
     fi
-
-    case $version in
-        1) printf >&2 'dependency %s satisfied by %s/%s\n' "$virtual" "$repo" "$package"
-           printf '%s\n' "$virtual" ;;
-        *) printf >&2 'dependency %s%s satisfied by %s/%s\n' "$virtual" "$version" "$repo" "$package"
-           printf '%s\n' "$virtual" ;;
-    esac
+    printf '%s\n' "$virtual"
 done | sort | uniq
 
 # vim: set et sw=4 sts=4 ft=sh:
