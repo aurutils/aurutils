@@ -518,7 +518,7 @@ elif (( AUR_SYNC_USE_NINJA )); then
         NINJA_STATUS='[%s/%t] ' ninja -nC /var/empty -f "$ninja_dir"/build.ninja | \
             # [\w@\.\-\+]: valid characters for pkgname
             # alternative: [^\s]+ from rule `env -C ... > pkgbase.stamp`
-            pcregrep -o1 -o3 '(\[\d+/\d+\] )(.+?)([\w@\.\-\+]+)(\.stamp)' | while read -r status pkg
+            pcre2grep -o1 -o3 '(\[\d+/\d+\] )(.+?)([\w@\.\-\+]+)(\.stamp)' | while read -r status pkg
         do
             if [[ -f $ninja_dir/$pkg.stamp ]]; then
                 printf "${BOLD}${BLUE}%s${ALL_OFF} %s\t${BOLD}${GREEN}[OK]${ALL_OFF}\n" "$status" "$pkg"
