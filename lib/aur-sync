@@ -279,19 +279,18 @@ if [[ -v stdout_file ]]; then
     stdout_file=$(realpath -- "$stdout_file")
 fi
 
-# Retrieve path to local repo (#448, #700, #1135)
+# Retrieve path to local repo (#448, #700, #1135, #1151)
+if ! aur build "${build_args[@]}" "${build_repo_args[@]}" --status >"$tmp"/build_status; then
+    printf >&2 '%s: error: failed to read build configuration\n' "$argv0"
+    exit 1
+fi
+
 { IFS=: read -r _ db_name
   IFS=: read -r _ db_root
   IFS=: read -r _ db_path
   IFS=: read -r _ _
   IFS=: read -r _ _
-} < <(aur build "${build_args[@]}" "${build_repo_args[@]}" --status)
-
-# Print an error if `build --status` fails (#1151)
-if ! wait "$!"; then
-    printf >&2 '%s: error: failed to read build configuration\n' "$argv0"
-    exit 1
-fi
+} <"$tmp"/build_status
 
 msg >&2 'Using [%s] repository' "$db_name"
 
