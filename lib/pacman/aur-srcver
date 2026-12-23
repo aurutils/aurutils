@@ -104,7 +104,7 @@ if (( stdin )); then
     mapfile "${mapfile_args[@]}" -t packages
 
 elif [[ -v arg_file ]]; then
-    mapfile "${mapfile_args[@]}" -t packages <"$arg_file"
+    mapfile "${mapfile_args[@]}" -t packages <"$arg_file" || exit 2
 else
     packages=("${@:-$PWD}")
     set --
@@ -146,8 +146,10 @@ for d in "$tmp"/*/; do # iterate over directories
     else
         # Precautions when sourcing the PKGBUILD have no effect here,
         # because makepkg already sourced the PKGBUILD above.
-        # shellcheck disable=SC1090
-        ( source "$p/${buildscript-PKGBUILD}"
+        # As with makepkg, files are relative to the PKGBUILD.
+        ( cd -- "$p" || exit
+          # shellcheck disable=SC1090
+          source "$(realpath -- "${buildscript-PKGBUILD}")"
 
           fullver=$(get_full_version)
           printf '%s\t%s\n' "${pkgbase:-$pkgname}" "$fullver"

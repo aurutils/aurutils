@@ -1,0 +1,47 @@
+#!/bin/bash
+# Check the output and exit status of aur-srcver.
+if (( EUID == 0 )); then
+    exit 0  # makepkg does not run as root
+fi
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+unset AUR_MAKEPKG BUILDDIR
+
+ret=0
+# expect <code> <output> <option>...
+expect() {
+    local code=$1 output=$2 err=0 res
+    shift 2
+    res=$(aur srcver "$@" 2>"$tmp"/stderr) || err=$?
+
+    if [[ $err != "$code" || $res != "$output" ]]; then
+        printf >&2 '%s: %s: exit %d, expected %d\n' "${BASH_SOURCE[0]}" "$*" "$err" "$code"
+        printf >&2 'output: %s\n' "$res"
+        cat >&2 "$tmp"/stderr
+        ret=1
+    fi
+}
+
+mkdir "$tmp"/foo
+printf '%s\n' pkgname=foo pkgver=1 pkgrel=1 'arch=(any)' >"$tmp"/foo/PKGBUILD
+
+# PKGBUILD which reads a file in the same directory
+mkdir "$tmp"/bar
+# shellcheck disable=SC2016
+printf '%s\n' pkgname=bar 'pkgver=$(<VERSION)' pkgrel=1 'arch=(any)' >"$tmp"/bar/PKGBUILD
+printf '2\n' >"$tmp"/bar/VERSION
+
+expect 0 $'foo\t1-1\nbar\t2-1' "$tmp"/foo "$tmp"/bar
+
+# --buildscript, relative and absolute path (makepkg requires a file in the
+# directory of the package)
+mv "$tmp"/bar/PKGBUILD "$tmp"/bar/PKGBUILD.new
+
+expect 0 $'bar\t2-1' --buildscript PKGBUILD.new "$tmp"/bar
+expect 0 $'bar\t2-1' --buildscript "$tmp"/bar/PKGBUILD.new "$tmp"/bar
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:
