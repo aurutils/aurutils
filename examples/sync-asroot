@@ -87,6 +87,7 @@ if [[ -s $ninja_dir/graph ]]; then
         env AUR_ASROOT=1 "${build_env[@]}" aur build "${build_args[@]}" || exit
 
     env NINJA_STATUS='[%s/%t] ' ninja -C "$ninja_dir" -k "$keep_going"
+    err=$?
 
     # The following is taken from aur-sync, but we want the build results always.
     #
@@ -102,4 +103,6 @@ if [[ -s $ninja_dir/graph ]]; then
             printf "${BOLD}${BLUE}%s${ALL_OFF} %s\t${BOLD}${RED}[FAIL]${ALL_OFF}\n" "$status" "$pkg"
         fi
     done | column -t
+
+    exit "$err"
 fi
