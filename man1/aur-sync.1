@@ -250,8 +250,9 @@ If a repository has the
 .BR git\-config (1)
 set to
 .IR true ,
-discards local changes unconditionally and runs
-.BR git\-rebase
+.B git\-rebase
+is run instead of
+.B git\-merge
 in this specific repository.
 .RB ( "aur\-fetch \-\-auto" )
 .PP
@@ -349,8 +350,10 @@ Remove the source directory before building the package.
 .TP
 .BR \-\-pkgver
 Run
-.B "makepkg \-od \-\-noprepare"
-before the build process.
+.B "makepkg \-od"
+before the build process. This includes the
+.B prepare()
+function.
 .RB ( "aur\-build \-\-pkgver" )
 .
 .TP
@@ -450,16 +453,13 @@ to continue with remaining, independent packages.
 .PP
 .RS
 The
-.IR $AURDEST/ninja-$USER-$$
+.IR $XDG_STATE_HOME/aurutils/sync/ninja-$USER-$$
 directory contains the
 .B build.ninja
 file and timestamps
 .IB \fR( \fIpkgbase \fR. stamp \fR)
 for each job. It is removed on successful completion of
-.BR ninja ,
-or if
-.B \-\-no\-build
-is specified.
+.BR ninja .
 .RE
 .
 .SH NOTES
@@ -494,16 +494,6 @@ mismatches between
 and
 .B PKGBUILD
 files.
-.
-.SS lib32
-Architecture-specific depends (as introduced with pacman 4.2) are
-merged with regular depends in RPC queries.
-.B aur\-sync
-works around this by stripping the
-.I lib32\-
-prefix from packages and removing
-.I gcc\-multilib
-if the i686 architecture is detected.
 .
 .SH SEE ALSO
 .ad l

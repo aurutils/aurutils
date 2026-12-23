@@ -3,7 +3,7 @@ LABEL name=aurutils
 
 # packages, time zone
 RUN pacman -Syu --noconfirm --needed base base-devel
-RUN pacman -Syu --noconfirm pacutils git shellcheck vim vifm bash-completion zsh man-db man-pages ninja perl-json-xs
+RUN pacman -Syu --noconfirm pacutils git shellcheck vim vifm bash-completion zsh man-db man-pages ninja perl-json-xs trurl
 RUN ln -fs /usr/share/zoneinfo/Europe/Berlin /etc/localtime
 
 # unprivileged user

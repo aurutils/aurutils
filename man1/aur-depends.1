@@ -130,12 +130,13 @@ option is specified.
 .
 .SH NOTES
 While versioned dependencies are listed, they are ignored when
-resolving the dependency graph. This is because versioned queries are
-not supported by aurweb, and no additional comparisons are done by
-.BR aur\-depends .
-The resulting
+resolving the dependency graph, as versioned queries are not supported
+by aurweb. With
+.BR \-\-verify ,
+they are compared afterwards, and the exit status is 1 if a requirement
+is not fulfilled by the packages in the graph. The resulting
 .B .SRCINFO
-files can however be checked for consistency with
+files can also be checked for consistency with
 .BR aur\-graph (1).
 See
 .B FS#54906

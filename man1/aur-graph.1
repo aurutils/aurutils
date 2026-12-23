@@ -35,18 +35,22 @@ or
 For a split package, only global dependencies corresponding to
 .B pkgbase
 are printed. Defaults to
-.BR 0
-for
-.B CHECKDEPENDS
-and
-.BR 1
-for
-.B DEPENDS
-and
-.BR MAKEDEPENDS .
+.BR 1 .
 .
 .TP
-.B PRINTALL=[0,1]
+.B OPTDEPENDS=[1|0]
+As above, for
+.BR optdepends .
+Defaults to
+.BR 0 .
+.
+.TP
+.B REVERSE=[1|0]
+Print the dependency before the package which depends on it. Defaults to
+.BR 0 .
+.
+.TP
+.B PRINTALL=[1|0]
 List all global dependencies for a
 .BR pkgbase .
 Any encountered dependencies are printed as-is, that is, no version
@@ -56,7 +60,8 @@ nor are results limited to
 .B pkgbase
 encountered in specified
 .B .SRCINFO
-files.
+files. Defaults to
+.BR 0 .
 .
 .SH EXAMPLES
 .B aur\-graph

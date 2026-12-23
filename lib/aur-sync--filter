@@ -6,8 +6,6 @@ use AUR::Json    qw(parse_json_aur);
 use AUR::Exception;
 my $argv0 = "sync--filter";
 
-# TODO: depends: adjust pkgname for lib32
-
 unless(caller) {
     use Getopt::Long;
     my $opt_ignore = [];

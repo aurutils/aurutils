@@ -4,8 +4,11 @@ aur\-pkglist \- retrieve AUR metadata archives
 .
 .SH SYNOPSIS
 .SY "aur pkglist"
-.OP \-bQiq
+.OP \-bsiqv
 .OP \-t ttl
+.OP \-F
+.OP \-P
+.RI [ pattern ]
 .YS
 .
 .SH DESCRIPTION
@@ -18,8 +21,8 @@ AUR users
 package bases
 .RB ( pkgbase.gz ),
 and JSON lists of all available metadata
-.RB ( packages-meta-v1.json ,
-.BR packages-meta-v1-ext.json ).
+.RB ( packages-meta-v1.json.gz ,
+.BR packages-meta-ext-v1.json.gz ).
 The JSON lists either match the output of
 .B search
 or
@@ -31,23 +34,24 @@ type requests; see
 .TP
 .BR \-b ", " \-\-pkgbase
 Retrieve
-.BR pkgbases.git/pkgbase.json .
-.
-.TP
-.BR \-n ", " \-\-pkgname
-Retrieve
-.BR pkgnames.git/pkgname.json .
-This is the default.
+.B pkgbase.gz
+instead of
+.BR packages.gz .
 .
 .TP
 .B \-\-users
 Retrieve
-.BR users.git/users.json .
+.BR users.gz .
+.
+.TP
+.BR \-s ", " \-\-search
+Retrieve
+.BR packages-meta-v1.json.gz .
 .
 .TP
 .BR \-i ", " \-\-info
 Retrieve
-.BR metadata.git/pkgname.json .
+.BR packages-meta-ext-v1.json.gz .
 .
 .TP
 .BR \-\-plain
@@ -72,9 +76,9 @@ as a Perl-compatible regular expression (PCRE).
 Update the package list and print its path to standard output.
 .
 .TP
-.BR \-Q ", " \-\-systime
+.B \-\-systime
 Use the system clock when verifying the list modification date (see
-.BR \-\-time ).
+.BR \-\-ttl ).
 This option should only be used when the clock is synchronized, for example with
 NTP.
 .
@@ -105,9 +109,9 @@ The URI of the AUR endpoint. Defaults to
 .IR https://\:aur.archlinux.org .
 .
 .TP
-.B GIT_HTTP_USER_AGENT
-This variable is set to
-.BR aurutils .
+.B AUR_METADEST
+The directory where lists are stored. Defaults to
+.IR XDG_CACHE_HOME/aurutils/pkglist .
 .
 .SH NOTES
 The following threads provide more background on the AUR metadata archives:

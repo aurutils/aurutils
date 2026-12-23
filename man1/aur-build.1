@@ -190,13 +190,13 @@ For chroot builds, the file is also used for
 operations inside the container
 .RB ( aur\-chroot " " \-\-pacman\-conf ).
 .IP
-.BR pacman (5)
+The file is also used for local repository upgrades (see the
+.B Repository updates
+section).
+.BR pacman (8)
 calls made by
 .BR makepkg (8)
-and local repository upgrades (see the
-.B Repository updates
-section)
-are unaffected by this option.
+on the host are unaffected by this option.
 .
 .TP
 .BI \-\-cargs= ARGS "\fR,\fP \-\-makechrootpkg\-args=" ARGS
@@ -319,6 +319,11 @@ updating.
 Remove old package files from disk when updating their entry in the
 database.
 .RB ( repo\-add " " \-R )
+.IP
+With
+.BR \-\-pool ,
+only the links in the repository root are removed, as the pool may be
+used by other repositories.
 .
 .TP
 .BR \-\-new
@@ -347,7 +352,7 @@ retrieved with
 .TP
 .B AUR_DBEXT
 The extension name of the repository. Defaults to
-.IR .db .
+.IR db .
 .
 .TP
 .B AUR_MAKEPKG

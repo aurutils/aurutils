@@ -22,7 +22,7 @@ EOF
 # create local repository
 repo-add "$tmp/$tmp_uid".db.tar
 pkg=weston-git
-pkg_ignored=wayland-git
+pkg_ignored=wayland-protocols-git
 
 # check ignores from shell substitution
 env -u AUR_REPO -u AUR_DBROOT -u AUR_DBEXT -u XDG_CACHE_HOME -u AUR_SYNC_NINJA AUR_ENV=/dev/null AURDEST="$tmp" \
