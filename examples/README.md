@@ -121,9 +121,9 @@ following steps:
 
 1. Retrieve all source files with `aur fetch --existing`
 2. Retrieve all versions of packages in the local repository
-3. If `pkgver` matches the local repository version, set `pkgrel` in the
-   `PKGBUILD` to the local repository version, incremented by `0.1`. Otherwise,
-   leave the `PKGBUILD` unmodified.
+3. If `pkgver` in `.SRCINFO` matches the local repository version, set `pkgrel`
+   in the `PKGBUILD` to the local repository version, incremented by `0.1`.
+   Otherwise, leave the `PKGBUILD` unmodified.
 4. Build the package with `aur-build`. If the build fails, restore the original
    `PKGBUILD`
 5. Print any targets which are cached by `pacman` but not available in the local
@@ -137,6 +137,9 @@ of `35.9` is increased to `35.10`, not `36`.
 > **Note**
 > If one dependency fails to build, `sync-rebuild` will try rebuilding the package
 > that depends on it anyway. To avoid this, use the `--fail-fast` option.
+
+For VCS packages, `pkgver` in `.SRCINFO` is usually outdated. With `--pkgver`,
+`aur-srcver` is run on all targets to retrieve the version.
 
 `aur-repo` can be used to retrieve a list of packages that depend on specific
 package. For example:
