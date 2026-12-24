@@ -87,6 +87,13 @@ mkdir -m 700 gpg
 export GNUPGHOME=$tmp/gpg
 gpg --batch --quiet --passphrase '' --quick-generate-key test >log 2>&1 || fail 'gpg failed'
 
+# --sign: a link created by the PKGBUILD is replaced
+pkgbuild link any "prepare() { ln -s '$tmp'/target \"\$PKGDEST\"/link-1-1-any.pkg.tar.gz.sig; }"
+reset
+build --sign -a queue.link || fail '--sign: link'
+[[ ! -e target ]] || fail '--sign: the target of a link was written'
+gpg --verify root/link-1-1-any.pkg.tar.gz.sig 2>log || fail '--sign: no signature instead of a link'
+
 # Directories without write access: exit before building
 for dir in root pool; do
     reset
