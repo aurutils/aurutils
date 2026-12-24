@@ -1,12 +1,32 @@
 #!/bin/bash
-# Check which path aur-repo selects for a repository with several servers.
+# Check the exit status of aur-repo for modes which pass the database to
+# another program, and which path is selected for a repository.
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
 tmp=$(realpath "$tmp") || exit
 unset AUR_REPO AUR_DBROOT AUR_DBEXT
 
-mkdir "$tmp"/custom "$tmp"/other
-touch "$tmp"/custom/custom.db "$tmp"/other/custom.db
+# The AUR has foo 2-1. curl reads the response from a file.
+mkdir -p "$tmp"/aur/rpc/v5
+printf '{"resultcount":1,"results":[{"Name":"foo","PackageBase":"foo","Version":"2-1"}],"type":"multiinfo","version":5}' \
+    >"$tmp"/aur/rpc/v5/info
+export AUR_LOCATION=file://$tmp/aur
+unset AUR_QUERY_RPC
+
+# Repository with foo 1-1, and one with an invalid database
+mkdir -p "$tmp"/custom "$tmp"/other "$tmp"/broken "$tmp"/db/foo-1-1
+touch "$tmp"/other/custom.db
+printf '%%%s%%\n%s\n\n' FILENAME foo-1-1-any.pkg.tar NAME foo BASE foo VERSION 1-1 >"$tmp"/db/foo-1-1/desc
+bsdtar -czf "$tmp"/custom/custom.db -C "$tmp"/db foo-1-1 || exit
+printf 'garbage\n' >"$tmp"/broken/broken.db
+
+cat >"$tmp"/pacman.conf <<EOF_CONF
+[options]
+[custom]
+Server = file://$tmp/custom
+[broken]
+Server = file://$tmp/broken
+EOF_CONF
 
 # expect <code> <output> <option>...: run aur-repo, compare status and output
 ret=0
@@ -22,6 +42,17 @@ expect() {
         ret=1
     fi
 }
+
+expect 0 'foo 1-1 -> 2-1' -d custom --upgrades
+expect 0 'foo 1-1'        -d custom --format '%n %v\n'
+
+# database can not be read
+expect 2 '' -d broken --upgrades
+expect 2 '' -d broken --format '%n %v\n'
+
+# error in the program which reads the database entries
+AUR_LOCATION=file://$tmp/none expect 2 '' -d custom --upgrades
+expect 1 '' -d custom --format ''
 
 # The first file:// server is used, with or without -d, and for --list-path
 cat >"$tmp"/pacman.conf <<EOF_CONF
