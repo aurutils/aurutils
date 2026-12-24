@@ -38,6 +38,7 @@ expect 0 $'foo\nfoo-git\nbar' --ttl=0
 
 # several processes update the list at the same time
 seq 200000 | gzip >"$packages"
+touch -d '1 hour ago' "$packages"
 
 for i in {1..5}; do
     rm -r "$tmp"/cache
