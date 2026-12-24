@@ -176,7 +176,8 @@ done < <(
             printf '%s\n' "$@"
         fi
     } | {
-        while IFS= read -r pkg; do
+        # `read` returns 1 for a last line without a newline, but sets the variable
+        while IFS= read -r pkg || [[ $pkg ]]; do
             if [[ $pkg != *://* ]]; then
                 printf '%s/%s\n' "$AUR_LOCATION" "$pkg"
             elif [[ -e $pkg ]]; then

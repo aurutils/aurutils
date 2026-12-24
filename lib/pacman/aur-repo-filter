@@ -104,7 +104,8 @@ fi
 declare -A pkgset
 strset=()
 
-while IFS= read -r str; do
+# `read` returns 1 for a last line without a newline, but sets the variable
+while IFS= read -r str || [[ $str ]]; do
     # store unversioned string as key
     name=${str%%[<>=]*}
 

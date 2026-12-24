@@ -28,9 +28,15 @@ prefix in
 .SH OPTIONS
 .TP
 .BI \-a " FILE" "\fR,\fP \-\-arg\-file=" FILE
-A text file describing directories containing a PKGBUILD relative to
-the current directory. If unspecified, the current directory is
-assumed.
+A text file with one directory per line, each containing a PKGBUILD.
+Paths are relative to the current directory. If unspecified, the
+current directory is assumed.
+.
+.TP
+.BR \-z ", " \-\-null
+Entries of
+.B \-\-arg\-file
+are separated by null bytes instead of newlines.
 .
 .TP
 .BR \-c ", " \-\-chroot
