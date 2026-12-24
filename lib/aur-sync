@@ -375,7 +375,11 @@ aur format -f '%n\t%b\t%v\n' "$tmp"/depends.jsonl | sort -u >"$tmp"/pkginfo
 
       # Note: this uses pacman's copy of the repo (as used by makepkg -s)
       cut -f1 "$tmp"/pkginfo | aur repo-filter "${filter_args[@]}" >"$tmp"/provided
-      complement "$tmp"/argv <"$tmp"/provided
+
+      # Keep targets, and local packages if their version is checked above
+      { cat "$tmp"/argv
+        (( chkver_depth )) && cut -f1 "$tmp"/db_info
+      } | complement - "$tmp"/provided
   fi
 } >"$tmp"/filter
 
