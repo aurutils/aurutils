@@ -93,7 +93,8 @@ elif [[ ! -v mode ]]; then
     mode=plain
 fi
 
-if ! [[ $ttl =~ [0-9]+ ]]; then
+# no leading zeros: bash takes 010 as an octal number
+if ! [[ $ttl =~ ^(0|-?[1-9][0-9]*)$ ]]; then
     printf >&2 "%s: --ttl requires an integer ('%s' provided)\n" "$argv0" "$ttl"
     exit 1
 fi
@@ -104,7 +105,7 @@ mkdir -p -- "$AUR_METADEST"
 if [[ ! -s $AUR_METADEST/headers_$pkglist || ! -s $AUR_METADEST/$pkglist ]]; then
     update=1
 
-elif [[ -s $AUR_METADEST/$pkglist ]]; then
+elif (( ttl >= 0 )); then
     sec_l=$(http_last_modified "$AUR_METADEST/headers_$pkglist" | date -f - '+%s')
 
     if (( use_system_time )); then
