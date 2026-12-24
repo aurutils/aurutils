@@ -153,7 +153,10 @@ for d in "$tmp"/*/; do # iterate over directories
 
           fullver=$(get_full_version)
           printf '%s\t%s\n' "${pkgbase:-$pkgname}" "$fullver"
-        )
+        ) || {
+            printf >&2 '%s: failed to change directory for path %s\n' "$argv0" "$p"
+            exit 1
+        }
     fi
 done
 

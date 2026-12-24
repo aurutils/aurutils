@@ -199,10 +199,7 @@ fi
 
 # --root takes precedence, then file:// servers
 if [[ ! $db_root ]]; then
-    db_root=${conf_file_serv[$db_name]}
-fi
-if [[ ! $db_root ]]; then
-    db_root=${conf_sync_serv[$db_name]}
+    db_root=${conf_file_serv[$db_name]:-${conf_sync_serv[$db_name]}}
 fi
 
 # basic file checks
