@@ -1,0 +1,98 @@
+#!/bin/bash
+# Check aur-fetch on an existing repository which has local changes, or an
+# operation which was not completed.
+#
+# foo is cloned from a repository in a temporary directory.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+ret=0
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    [[ ! -s $tmp/stderr ]] || cat >&2 "$tmp"/stderr
+    ret=1
+}
+
+# Ignore git configuration of the user
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@localhost
+export AUR_LOCATION=file://$tmp/aur
+
+# commit DIRECTORY LINE: set the contents of PKGBUILD
+commit() {
+    printf '%s\n' "$2" >"$1"/PKGBUILD
+    git -C "$1" add PKGBUILD || exit
+    git -C "$1" -c user.name=test -c user.email=test@localhost commit --quiet -m "$2" || exit
+}
+
+# setup: clone foo with upstream 1, then add upstream 2
+setup() {
+    rm -rf -- "$tmp"/aur "$tmp"/clones
+    mkdir "$tmp"/aur "$tmp"/clones
+    cd "$tmp"/clones || exit
+
+    git init --quiet --initial-branch=master "$tmp"/aur/foo || exit
+    commit "$tmp"/aur/foo 'upstream 1'
+    fetch || exit
+    commit "$tmp"/aur/foo 'upstream 2'
+}
+
+fetch() {
+    aur fetch "$@" foo >/dev/null 2>"$tmp"/stderr
+}
+
+# A rebase which stopped with a conflict is an error on every run, until it is
+# aborted. --reset still works.
+setup
+commit foo 'local'
+for mode in --rebase --rebase --merge; do
+    ! fetch "$mode" --discard || fail "unfinished rebase: no error with $mode"
+done
+fetch || fail 'unfinished rebase: new commits were not retrieved'
+
+git -C foo rebase --abort
+[[ $(<foo/PKGBUILD) == 'local' ]] || fail 'local commit was lost'
+
+! fetch --rebase || fail 'conflict: no error'
+fetch --reset || fail 'unfinished rebase: --reset failed'
+[[ $(<foo/PKGBUILD) == 'upstream 2' ]] || fail 'unfinished rebase: foo was not reset'
+
+# An unfinished merge or cherry-pick is an error, and its resolution is kept
+for cmd in merge cherry-pick; do
+    setup
+    fetch
+    commit foo 'local'
+    ! git -C foo "$cmd" origin/HEAD >/dev/null 2>&1 || fail "$cmd: no conflict"
+    printf 'resolved\n' >foo/PKGBUILD
+    git -C foo add PKGBUILD
+
+    ! fetch --merge --no-ff --discard || fail "unfinished $cmd: no error"
+    [[ $(<foo/PKGBUILD) == 'resolved' ]] || fail "unfinished $cmd: resolution was discarded"
+done
+
+# Conflicts of git-revert and git-stash, with no new upstream commits
+for cmd in revert 'stash pop'; do
+    setup
+    fetch --merge
+    if [[ $cmd == revert ]]; then
+        commit foo 'local'
+        ! git -C foo revert --no-edit HEAD~1 >/dev/null 2>&1 || fail 'revert: no conflict'
+    else
+        printf 'stashed\n' >foo/PKGBUILD
+        git -C foo stash --quiet
+        commit foo 'local'
+        ! git -C foo stash pop >/dev/null 2>&1 || fail 'stash pop: no conflict'
+    fi
+
+    for mode in --merge --rebase; do
+        ! fetch "$mode" || fail "$cmd: no error with $mode"
+    done
+
+    git -C foo add PKGBUILD
+    fetch --merge || fail "resolved $cmd: failed"
+    fetch --reset || fail "$cmd: --reset failed"
+done
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:
