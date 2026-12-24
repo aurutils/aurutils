@@ -296,6 +296,10 @@ fi
 msg >&2 'Using [%s] repository' "$db_name"
 
 # Ignores file can be the result of process substitution (#880)
+if [[ $ignore_file ]] && [[ ! -r $ignore_file || -d $ignore_file ]]; then
+    printf >&2 '%s: %s: can not be read\n' "$argv0" "$ignore_file"
+    exit 2
+fi
 : "${ignore_file=$XDG_CONFIG_HOME/aurutils/sync/ignore}"
 
 if [[ -r $ignore_file ]] && [[ ! -d $ignore_file ]]; then
