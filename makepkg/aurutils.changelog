@@ -1,3 +1,75 @@
+## 23.4 (next)
+
+* `aur-depends`
+  + `AUR_DEPENDS_CALLBACK_MAX`: allow this number of requests (was: one less)
+
+* `aur-fetch`
+  + exit 1 if the path of `--results` is not valid
+
+* `aur-query`, `aur-search`
+  + support search terms with a slash
+
+* `aur-query`
+  + `--by`: exit 1 for types other than `search`
+
+* `aur-repo`
+  + use the first `file://` server of a repository
+
+* `aur-srcver`
+  + source the `PKGBUILD` in its own directory
+  + exit 2 if the file given with `--arg-file` can not be read
+
+* `aur-sync`
+  + support comments in the ignore file, as documented
+  + print an error if `aur-build --status` fails
+  + use `pcre2grep` instead of `pcregrep`
+
+* `aur-view`
+  + `--exclude FILE` leaves out `FILE`; before, only `FILE` was shown. If you
+    use `--exclude ':!FILE'` as a workaround, change it to `--exclude FILE`.
+  + show changes to files with a NUL byte. Changes to binary files are
+    printed as well.
+  + `--format=log`: show changes made in merge commits
+
+* `completions`
+  + `zsh`: add `aur-format`, `aur-repo-parse` and missing options, remove
+    invalid options
+
+* `docker`
+  + install `trurl`, required by `aur-fetch`
+
+* `examples`
+  + `sync-rebuild`: only run `aur-srcver` with `--pkgver`, increment `pkgrel`
+    as an integer (1.9 to 1.10), exit 1 if a build fails
+  + `sync-rebuild`: with `--user`, change the `PKGBUILD` as that user
+  + `sync-rebuild`, `sync-devel`, `vercmp-devel`: support split packages
+  + `sync-asroot`: exit with the status of `ninja`
+  + `view-delta`: show all files of new packages
+
+* `man1`
+  + correct options, defaults and examples
+
+* `tests`
+  + add `completion-zsh`, `repo`, `srcver`, `view-changes` and `view-delta`
+  + correct checks which could not fail
+
+## 23.3
+
+* `aur-chroot`
+  + mount `file://` repositories read-only. Use `--bind-rw` if a build has
+    to write to a repository.
+
+* `aur-fetch`
+  + clone with `git --attr-source`: attributes of the package were read if
+    the repository has a different object format
+  + do not take package names which start with `-` as options of `git-clone`
+
+* `aur-sync`
+  + `--allan`: do not run the package name as shell code
+
+* `examples`
+  + `view-delta`: do not run directory names as shell code
+
 ## 23.2
 
 * `aur-fetch`
