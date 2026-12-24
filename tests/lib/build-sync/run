@@ -10,6 +10,7 @@
 # As in sync-view (AUR_PAGER), this command is set to false or true: the test
 # does not elevate, and does not change the host.
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+export AUR_ENV=/dev/null  # can set AUR_PACMAN_AUTH
 
 fail() {
     printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"

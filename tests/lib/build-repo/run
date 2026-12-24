@@ -9,7 +9,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp" || exit
 
 unset AUR_REPO AUR_DBROOT AUR_DBEXT AUR_BUILD_PKGLIST AUR_MAKEPKG AUR_MAKEPKG_GNUPGHOME
-unset BUILDDIR GPGKEY PKGDEST PKGEXT
+unset BUILDDIR CARCH GPGKEY PKGDEST PKGEXT
 
 fail() {
     printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
