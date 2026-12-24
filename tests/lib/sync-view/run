@@ -87,6 +87,7 @@ grep -q 'invalid node: bar 1-1 (required: >=2)' "$tmp"/stderr ||
 
 # bar is updated to 2-1: the queue is printed in dependency order.
 commit bar bar-2.SRCINFO || exit
+printf '\n' >>"$AURDEST"/bar/.SRCINFO  # local change, e.g. by pkgver()
 
 queue=$(AUR_PAGER=true sync) ||
     fail 'aur-sync failed with fulfilled dependencies'

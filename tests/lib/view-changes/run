@@ -112,3 +112,8 @@ shown '-package() { foo; }' ||
 printf '\e\b\r\tfoo\n' >>"$tmp"/foo/PKGBUILD
 commit foo 'control characters' && git -C "$tmp"/foo config color.ui always || exit
 view foo && shown $'+???\tfoo' || fail 'control characters are not replaced'
+
+# Ctrl+d (end of input) at the prompt: the revision is not recorded as inspected
+reset_view
+! AUR_PAGER=true view --confirm foo </dev/null || fail '--confirm: aborted, but exit status 0'
+[[ $(<"$AUR_VIEW_DB"/foo) == "$(git -C "$tmp"/foo rev-parse version1)" ]] || fail '--confirm: revision was recorded'
