@@ -15,7 +15,7 @@ startdir=$PWD
 unset -v CDPATH
 
 # default options
-chroot=0 no_sync=0 overwrite=0 sign_pkg=0 run_pkgver=0 truncate=1 status=0
+chroot=0 no_sync=0 overwrite=0 sign_pkg=0 run_pkgver=0 truncate=1 status=0 new=0
 
 # default arguments (empty)
 chroot_args=() chroot_base_packages=() chroot_build_args=() sync_args=() repo_args=()
@@ -175,7 +175,7 @@ while true; do
         -R|--remove)
             repo_add_args+=(-R) ;;
         --new)
-            repo_add_args+=(-n) ;;
+            new=1 ;;
         --prevent-downgrade)
             repo_add_args+=(-p) ;;
         # other options
@@ -486,10 +486,16 @@ while IFS= read "${read_args[@]}" -ru "$fd" path; do
         mv -f -- "${siglist[@]}" "$db_root"
     fi
 
+    # repo-add -n keeps the previous checksum, do not use it for new files
+    new_args=()
+    if (( new && ! create_package )); then
+        new_args=(-n)
+    fi
+
     # Update database. Wait for the lock file if another aur-build process
     # updates the same database.
     #shellcheck disable=SC2086
-    env -C "$db_root" LANG=C ${AUR_REPO_ADD:-repo-add} --wait-for-lock "${repo_add_args[@]}" -- "$db_path" "${pkglist[@]}"
+    env -C "$db_root" LANG=C ${AUR_REPO_ADD:-repo-add} --wait-for-lock "${repo_add_args[@]}" "${new_args[@]}" -- "$db_path" "${pkglist[@]}"
 
     if (( chroot )) || (( no_sync )); then
         continue
