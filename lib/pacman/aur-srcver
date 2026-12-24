@@ -122,7 +122,8 @@ for n in "${packages[@]}"; do
         wait -n
     fi
 
-    { mkdir -p -- "$tmp/$i"
+    { trap - INT  # ignored in background jobs
+      mkdir -p -- "$tmp/$i"
       echo "$n" > "$tmp/$i"/path
       mpkg_err=0
 
