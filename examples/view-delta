@@ -17,7 +17,7 @@ pkgbases=("${pkgbases[@]%/}")
 
 # Show diffs in 2 panes
 if (( ${#diffs[@]} )); then
-    cat "${diffs[@]}" | delta --diff-so-fancy --paging=always --line-numbers --navigate
+    cat "${diffs[@]}" | delta --diff-so-fancy --paging=always --line-numbers --navigate --max-line-length=0
 
     # Remove diffs from remaining targets (new or unchanged dirs)
     mapfile -t pkgbases < <(
@@ -30,7 +30,7 @@ if (( ${#pkgbases[@]} )); then
     find -L "${pkgbases[@]}" -prune -exec sh -c '
         git -C "$1" ls-files -z -- . ":!.SRCINFO" ":!.gitignore" |
             env -C "$1" xargs -0r realpath -z --' sh {} \; |
-        xargs -0r bat --paging=always
+        xargs -0r bat --paging=always --sanitize=always --binary=as-text
 fi >&2
 
 # Show an exit prompt
