@@ -120,6 +120,9 @@ if (( ! ${#packages[@]} )); then
     exit
 fi
 
+# Names are used for files as well: remove the slash added by completion
+packages=("${packages[@]%/}")
+
 # Link build files in the queue (absolute links)
 for pkg in "${packages[@]}"; do
     [[ $pkg ]] && printf '%s\0' "$(pwd -P)/$pkg"
