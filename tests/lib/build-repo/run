@@ -107,3 +107,11 @@ for dir in root pool; do
     (( err == 13 )) || fail "$dir is not writable: exit status $err"
     expect_builds "$dir is not writable"
 done
+
+# --sign: package and database. A signed database is not updated without --sign.
+reset
+build --sign --results results -a queue.a || fail '--sign'
+gpg --verify root/a-1-1-any.pkg.tar.gz.sig 2>log || fail '--sign: package'
+gpg --verify root/custom.db.tar.gz.sig 2>log || fail '--sign: database'
+[[ $(<results) == "build:file://$tmp/root/a-1-1-any.pkg.tar.gz" ]] || fail '--results'
+! build --force -a queue.a || fail 'signed database: exit status 0'
