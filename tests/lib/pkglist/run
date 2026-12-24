@@ -1,5 +1,5 @@
 #!/bin/bash
-# Check the cache of aur-pkglist. The list is retrieved from a directory
+# Check the cache of aur-pkglist. The lists are retrieved from a directory
 # (file://), curl takes Last-Modified from the time of the file.
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
@@ -23,9 +23,25 @@ expect() {
 }
 
 packages=$tmp/server/packages.gz
+json=$tmp/server/packages-meta-ext-v1.json.gz
 printf '%s\n' foo foo-git | gzip >"$packages"
-touch -d '2 hours ago' "$packages"
+printf '[\n{"Name":"foo"},\n{"Name":"foo-git"}\n]\n' | gzip >"$json"
+touch -d '2 hours ago' "$packages" "$json"
+
 expect 0 $'foo\nfoo-git'
+expect 0 '[{"Name":"foo"},{"Name":"foo-git"}]' --info
+
+# If a new list can not be decompressed, the previous list is kept, and
+# retrieved again on the next run.
+printf 'garbage\n' | tee "$packages" >"$json"
+touch -d '1 hour ago' "$packages" "$json"
+
+for _ in 1 2; do
+    expect 1 ''
+    expect 1 '' --info
+done
+expect 0 $'foo\nfoo-git'                       --ttl=-1
+expect 0 '[{"Name":"foo"},{"Name":"foo-git"}]' --ttl=-1 --info
 
 # --ttl: age of the cached list in seconds
 printf '%s\n' foo foo-git bar | gzip >"$packages"
