@@ -7,7 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux
     steps:
-      - run: pacman -Syu --noconfirm base base-devel shellcheck git
+      - run: pacman -Syu --noconfirm base base-devel shellcheck git pacutils trurl perl-json-xs jq expect ninja bash-completion vifm
+      - run: pacman -Fy # tests/lib/repo-parse
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -16,9 +17,17 @@ jobs:
         run: tests/parseopt-consistency
 
       - name: Options of the zsh completion
-        if: success() || failure() # Do not fail-fast
+        if: success() || failure() # also run if a previous step failed
         run: tests/completion-zsh
 
       - name: Shellcheck
-        if: success() || failure() # Do not fail-fast
+        if: success() || failure() # also run if a previous step failed
         run: make shellcheck
+
+      # makepkg does not run as root. prove is in /usr/bin/core_perl.
+      - name: Tests
+        if: success() || failure() # also run if a previous step failed
+        run: |
+          useradd -m builder
+          chown -R builder .
+          runuser -u builder -- env HOME=/home/builder PATH="$PWD:$PATH:/usr/bin/core_perl" make test
