@@ -143,21 +143,22 @@ $1 == "pkgname" {
     # SRCINFO(5), "Section headers"
     in_split_pkg = 1
 
-    pkg_map[$3] = pkgbase # node
-    ver_map[$3] = full_version()  # weight
+    pkg_map[$3, 0] = pkgbase # node
+    ver_map[$3, 0] = full_version()  # weight
 }
 
 index($1, "provides") == 1 && has_valid_arch($1) {
     split($3, prov, "=")
+    n = ++prov_counts[prov[1]]
 
     # if provider is unversioned, use the package version
     if ("2" in prov)
-        ver_map[prov[1]] = prov[2]
+        ver_map[prov[1], n] = prov[2]
     else
-        ver_map[prov[1]] = full_version()
+        ver_map[prov[1], n] = full_version()
 
     # append node
-    pkg_map[prov[1]] = pkgbase
+    pkg_map[prov[1], n] = pkgbase
 }
 
 END {
@@ -197,21 +198,29 @@ END {
             else
                 dep_pkgver = "-"
 
-            # only print dependency if it was encountered before
-            if (dep_pkgname in pkg_map == 0)
-                continue
-
-            # run vercmp with provider and versioned dependency
-            if (get_vercmp(ver_map[dep_pkgname], dep_pkgver, dep_op)) {
-                print2(pkgbase, pkg_map[dep_pkgname])
+            # take the package of that name (0), or the first provider with the
+            # required version
+            for (n = 0; n <= prov_counts[dep_pkgname]; n++) {
+                if ((dep_pkgname, n) in pkg_map &&
+                        get_vercmp(ver_map[dep_pkgname, n], dep_pkgver, dep_op)) {
+                    print2(pkgbase, pkg_map[dep_pkgname, n])
+                    break
+                }
             }
-            else {
+
+            if (n > prov_counts[dep_pkgname] && (dep_pkgname, 0) in pkg_map) {
                 printf("invalid node: %s %s (required: %s%s)\n",
-                       dep_pkgname, ver_map[dep_pkgname], dep_op, dep_pkgver) > "/dev/stderr"
+                       dep_pkgname, ver_map[dep_pkgname, 0], dep_op, dep_pkgver) > "/dev/stderr"
                 close("/dev/stderr")
 
                 # delay mismatches to loop end
                 _vercmp_exit = 1
+            }
+            # only providers: another repository may have the package
+            else if (n > prov_counts[dep_pkgname] && n > 1) {
+                printf("warning: no provider for %s in the input\n",
+                       pkg_deps[pkgbase, dep]) > "/dev/stderr"
+                close("/dev/stderr")
             }
         }
     }
