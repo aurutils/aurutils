@@ -91,3 +91,11 @@ git -C "$tmp"/mirror.git update-ref "refs/heads/$option" foo
 git -C "$tmp"/mirror.git update-ref refs/heads/-- foo
 AUR_ROOT=$tmp/options aur fetch--mirror "$option" -- foo >/dev/null 2>&1
 [[ ! -e $tmp/options/marker ]]
+
+# The mirror is locked by another process
+commit_foo 'foo wait'
+exec {fd}<"$AUR_ROOT"
+flock "$fd"
+{ sleep 1; flock -u "$fd"; } &
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo 2>&1 >/dev/null | grep 'in use, please wait' >/dev/null
+[[ $(subject foo) == 'foo wait' ]]
