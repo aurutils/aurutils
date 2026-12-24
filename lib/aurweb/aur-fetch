@@ -196,16 +196,26 @@ declare -A is_local_clone
 # mirror are synchronized with `git-fetch`. Secondly, local clones of the miror
 # are created and are updated with `git-fetch` and `git-merge` as usual.
 if (( AUR_FETCH_USE_MIRROR > 0 )); then
-    while IFS=: read -r pkg head; do
-        printf "Cloning into '%s'\n" "$pkg"
-        git -C "$pkg" --no-pager log --pretty=reference -1
+    # The mirror has no packages of other remotes (URL). trurl can change the
+    # spelling of AUR_LOCATION, e.g. remove the default port.
+    aur_url=$(trurl "$AUR_LOCATION/") || exit
+    aur_packages=()
+    for pkg in "${!packages[@]}"; do
+        [[ ${packages[$pkg]} == "$aur_url"* ]] && aur_packages+=("$pkg")
+    done
 
-        results clone "$git_empty_object" "$head" "$PWD"/"$pkg" "$results_file"
+    if (( ${#aur_packages[@]} )); then
+        while IFS=: read -r pkg head; do
+            printf "Cloning into '%s'\n" "$pkg"
+            git -C "$pkg" --no-pager log --pretty=reference -1
 
-        is_local_clone["$pkg"]=$head
-    done < <(aur fetch--mirror --lclone "${!packages[@]}")
+            results clone "$git_empty_object" "$head" "$PWD"/"$pkg" "$results_file"
 
-    wait "$!" || exit
+            is_local_clone["$pkg"]=$head
+        done < <(aur fetch--mirror --lclone "${aur_packages[@]}")
+
+        wait "$!" || exit
+    fi
 fi >&2
 
 
