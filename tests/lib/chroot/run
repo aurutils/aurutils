@@ -1,0 +1,25 @@
+#!/bin/bash
+# Check that aur-chroot --update waits for the lock which makechrootpkg takes to
+# copy the container. arch-nspawn is printed with AUR_PACMAN_AUTH=echo.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir -p "$tmp"/chroot/root || exit
+printf '[options]\n' >"$tmp"/pacman.conf
+touch "$tmp"/makepkg.conf "$tmp"/chroot/root.lock
+
+update() {
+    AUR_PACMAN_AUTH=echo timeout "$1" aur chroot --update -D "$tmp"/chroot \
+        -C "$tmp"/pacman.conf -M "$tmp"/makepkg.conf 2>&1
+}
+
+exec {fd}<"$tmp"/chroot/root.lock
+flock "$fd"
+locked=$(update 2)
+flock -u "$fd"
+unlocked=$(update 30)
+
+if [[ $locked != *'please wait...' || $unlocked != 'arch-nspawn '* ]]; then
+    printf >&2 '%s: locked: %s\nunlocked: %s\n' "${BASH_SOURCE[0]}" "$locked" "$unlocked"
+    exit 1
+fi
