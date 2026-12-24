@@ -22,8 +22,10 @@ warn() {
 sync_should_merge() {
     local upstream=$1 dest=$2 pkg=$3
 
-    # Check if last upstream commit can be reached from $dest
-    if git merge-base --is-ancestor "$upstream" "$dest"; then
+    # Check if last upstream commit can be reached from $dest. This is also true
+    # after a conflict in git-rebase: run it again, so that git prints an error.
+    if git merge-base --is-ancestor "$upstream" "$dest" &&
+           [[ ! $(git ls-files --unmerged) ]]; then
         warn '%s: already up to date\n' "$pkg"
         return 1
     fi

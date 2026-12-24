@@ -98,7 +98,9 @@ when specified.
 .IP
 .B Warning:
 If a rebase does not apply cleanly, the user is expected to fix any
-issues occurring in the git repository before continuing. A rebase may
+issues occurring in the git repository before continuing.
+.B aur\-fetch
+exits with an error until all conflicts are resolved. A rebase may
 also inadvertently keep malicious commits that Trusted Users have
 removed from the git history. The
 .B \-\-rebase
