@@ -75,6 +75,13 @@ expect() {
 local_repo bar 2-1
 expect 'foo' foo
 
+# bar is outdated, but in the ignore file
+local_repo bar 1-1
+mkdir -p "$XDG_CONFIG_HOME"/aurutils/sync
+printf 'test/bar # comment\n' >"$XDG_CONFIG_HOME"/aurutils/sync/ignore
+expect 'foo' foo
+rm "$XDG_CONFIG_HOME"/aurutils/sync/ignore
+
 # bar is outdated in the local repository
 local_repo bar 1-1
 expect 'bar foo' foo

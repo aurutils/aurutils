@@ -1,0 +1,70 @@
+#!/bin/bash
+# Check that aur-sync builds the queue in AURDEST, also with ninja.
+#
+# The AUR lists foo, which depends on bar>=2, and bar 2-1 (see ../sync-view).
+# curl reads this list from a file.
+if (( EUID == 0 )); then
+    exit 0  # makepkg does not run as root
+fi
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+data=$PWD/../sync-view/data
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+
+export AURDEST=$tmp/aurdest XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state
+export AUR_LOCATION=file://$tmp/aur
+unset AUR_QUERY_RPC AUR_SYNC_USE_NINJA AUR_REPO AUR_DBROOT AUR_DBEXT
+unset AUR_MAKEPKG AUR_BUILD_PKGLIST BUILDDIR PKGDEST PKGEXT
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    cat >&2 "$tmp"/log
+    exit 1
+}
+
+mkdir -p aur/rpc/v5 repo pool "$AURDEST"/{foo,bar} || exit
+jq -c . "$data"/aur.json >aur/rpc/v5/info || exit
+cp "$data"/foo.SRCINFO   "$AURDEST"/foo/.SRCINFO
+cp "$data"/bar-2.SRCINFO "$AURDEST"/bar/.SRCINFO
+printf '%s\n' pkgname=foo pkgver=1 pkgrel=1 'arch=(any)' "depends=('bar>=2')" 'package() { :; }' >"$AURDEST"/foo/PKGBUILD
+printf '%s\n' pkgname=bar pkgver=2 pkgrel=1 'arch=(any)' 'package() { :; }' >"$AURDEST"/bar/PKGBUILD
+
+repo-add repo/test.db.tar.gz >log 2>&1 || fail 'repo-add failed'
+printf '[options]\n[test]\nServer = file://%s\n' "$tmp"/repo >pacman.conf
+printf '%s\n' CARCH=x86_64 PKGEXT=.pkg.tar.gz SRCEXT=.src.tar.gz >makepkg.conf
+
+# --nodeps: bar is not installed
+aur sync --continue --no-view --no-provides --no-sync --margs --nodeps \
+    --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf --pool "$tmp"/pool foo >log 2>&1 ||
+    fail 'aur-sync failed'
+
+[[ $(aur repo -c pacman.conf --list) == $'bar\t2-1\nfoo\t1-1' ]] ||
+    fail 'packages were not added to the repository'
+[[ -f pool/bar-2-1-any.pkg.tar.gz && -f pool/foo-1-1-any.pkg.tar.gz ]] ||
+    fail 'packages are not in the pool'
+
+if ! type -P ninja >/dev/null; then
+    printf >&2 '%s: ninja is not installed, test skipped\n' "${BASH_SOURCE[0]}"
+    exit 0
+fi
+
+# With ninja, foo is not built if bar fails, and the exit status is not 0
+rm -- pool/*.pkg.tar.gz repo/*.pkg.tar.gz && repo-remove repo/test.db.tar.gz foo bar >log 2>&1 || exit
+printf '%s\n' 'build() { false; }' >>"$AURDEST"/bar/PKGBUILD
+
+if AUR_SYNC_USE_NINJA=1 aur sync --continue --no-view --no-provides --no-sync --margs --nodeps \
+    --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf --pool "$tmp"/pool foo >log 2>&1; then
+    fail 'aur-sync succeeded although a build with ninja failed'
+fi
+grep -q 'build files at' log || fail 'ninja was not run'
+[[ ! -e pool/foo-1-1-any.pkg.tar.gz ]] ||
+    fail 'foo was built before its dependency'
+
+sed -i '$d' "$AURDEST"/bar/PKGBUILD
+AUR_SYNC_USE_NINJA=1 aur sync --continue --no-view --no-provides --no-sync --margs --nodeps \
+    --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf --pool "$tmp"/pool foo >log 2>&1 ||
+    fail 'aur-sync failed with ninja'
+[[ $(aur repo -c pacman.conf --list) == $'bar\t2-1\nfoo\t1-1' ]] ||
+    fail 'packages were not added to the repository with ninja'
