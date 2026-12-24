@@ -13,6 +13,8 @@ AURUTILS_LIB := $(shell find lib/ -type f -name 'aur-*')
 TEST_EXEC_PATH := $(CURDIR)/lib:$(CURDIR)/lib/pacman:$(CURDIR)/lib/aurweb:$(CURDIR)/lib/util
 TEST_ENV = env AUR_ENV=/dev/null AUR_EXEC_PATH='$(TEST_EXEC_PATH)' PERL5LIB='$(CURDIR)/perl'
 TEST_ENV += PATH="$(CURDIR):$$PATH"
+# issue tests which do not use the network
+ISSUE_OFFLINE := 0187 0257 0378 0403 0706 0925 0938 1112
 
 .PHONY: shellcheck install build completion aur test issue-test test-shell
 
@@ -32,7 +34,7 @@ shellcheck: aur
 test: aur shellcheck
 # tests which run the source tree's lib/ through `aur`, with AUR_EXEC_PATH
 # and PERL5LIB set here and ~/.config/aurutils/env ignored
-	@set -e; for t in tests/lib/*/run; do $(TEST_ENV) "$$t"; done
+	@set -e; for t in tests/lib/*/run $(ISSUE_OFFLINE:%=tests/issue/%/run); do $(TEST_ENV) "$$t"; done
 
 # tests which use script paths directly
 	@tests/parseopt-consistency
