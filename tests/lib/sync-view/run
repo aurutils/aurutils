@@ -23,6 +23,8 @@ fail() {
     exit 1
 }
 
+export AUR_ASROOT=1  # if the tests are run as root
+
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
 
