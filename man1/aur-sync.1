@@ -194,6 +194,10 @@ repositories into account to resolve package dependencies.  Packages
 specified on the command-line or available as an upgrade
 .RB ( "aur\-sync \-u" ),
 are taken as targets regardless of this setting.
+The same applies to dependencies which are outdated in the local repository,
+unless
+.B \-\-no\-ver
+is specified.
 .
 .TP
 .BI \-\-provides\-from= DIR1,...
@@ -210,6 +214,10 @@ and dependencies are installed according to the order defined in
 Packages specified on the command-line or available as an upgrade
 .RB ( "aur\-sync \-u" ),
 are taken as targets regardless of this setting.
+The same applies to dependencies which are outdated in the local repository,
+unless
+.B \-\-no\-ver
+is specified.
 .
 .SS Database options
 Values for the following options are automatically selected, if a

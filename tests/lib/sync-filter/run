@@ -1,0 +1,88 @@
+#!/bin/bash
+# Check which packages aur-sync removes from the queue.
+#
+# The AUR lists foo, which depends on bar>=2, and bar 2-1 (see ../sync-view).
+# curl reads this list from a file.
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+data=$PWD/../sync-view/data
+
+# pacsift needs a terminal or unbuffer
+if ! command -v unbuffer >/dev/null && ! { : </dev/tty; } 2>/dev/null; then
+    printf >&2 '%s: skipped, no terminal available\n' "${BASH_SOURCE[0]}"
+    exit 0
+fi
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    [[ ! -s $tmp/stderr ]] || cat >&2 "$tmp"/stderr
+    exit 1
+}
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+export AUR_ASROOT=1  # if the tests are run as root
+
+mkdir -p "$tmp"/aur/rpc/v5 "$tmp"/repo "$tmp"/db/{local,sync} || exit
+jq -c . "$data"/aur.json >"$tmp"/aur/rpc/v5/info || exit
+export AUR_LOCATION=file://$tmp/aur
+unset AUR_QUERY_RPC AUR_REPO AUR_DBROOT AUR_DBEXT
+
+# build files, not retrieved with --continue
+export AURDEST=$tmp/aurdest XDG_CONFIG_HOME=$tmp/config
+mkdir -p "$AURDEST"/{foo,bar} "$XDG_CONFIG_HOME" || exit
+cp "$data"/foo.SRCINFO   "$AURDEST"/foo/.SRCINFO || exit
+cp "$data"/bar-2.SRCINFO "$AURDEST"/bar/.SRCINFO || exit
+
+cat >"$tmp"/pacman.conf <<EOF_CONF
+[options]
+DBPath = $tmp/db
+[test]
+Server = file://$tmp/repo
+EOF_CONF
+
+# database FILE NAME VERSION: create a database with one package
+database() {
+    rm -rf -- "$tmp"/desc
+    mkdir -p "$tmp/desc/$2-$3" || exit
+    printf '%%%s%%\n%s\n\n' FILENAME "$2-$3-any.pkg.tar" NAME "$2" BASE "$2" VERSION "$3" \
+        ARCH any >"$tmp/desc/$2-$3"/desc
+    bsdtar -czf "$1" -C "$tmp"/desc "$2-$3" || exit
+}
+
+# local_repo NAME VERSION: replace the package in the local repository
+local_repo() {
+    database "$tmp"/repo/test.db.tar.gz "$@"
+    ln -sf test.db.tar.gz "$tmp"/repo/test.db
+    cp "$tmp"/repo/test.db.tar.gz "$tmp"/db/sync/test.db
+}
+
+sync() {
+    aur sync --pacman-conf "$tmp"/pacman.conf --database test \
+        --continue --no-view --no-build "$@" 2>"$tmp"/stderr
+}
+
+# expect QUEUE ARG...: check the queue (pkgbase, separated by spaces)
+expect() {
+    local queue paths
+    paths=$(sync "${@:2}") || fail "aur-sync failed (${*:2})"
+    queue=$(awk -F/ '{ printf "%s%s", s, $NF; s = " " }' <<< "$paths")
+
+    [[ $queue == "$1" ]] ||
+        fail "unexpected queue: $queue (expected: $1, arguments: ${*:2})"
+}
+
+# bar is up to date in the local repository
+local_repo bar 2-1
+expect 'foo' foo
+
+# bar is outdated in the local repository
+local_repo bar 1-1
+expect 'bar foo' foo
+expect 'foo' --no-ver foo
+
+# aur-repo-filter fails: no repositories in pacman.conf
+sed -i '/^\[test\]/,$d' "$tmp"/pacman.conf
+expect 'bar foo' --root "$tmp"/repo --no-provides foo
+if sync --root "$tmp"/repo foo >/dev/null; then
+    fail 'aur-sync succeeded although aur-repo-filter failed'
+fi
