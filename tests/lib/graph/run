@@ -105,3 +105,20 @@ graph <<< "$app"$'\n'"$foo_bin"
 { srcinfo git-git  'provides = git=2' 'makedepends = git'
   srcinfo git-wd40 'provides = git=2' 'makedepends = git'
 } | graph git-wd40:git-git
+
+# app depends on the split package p-x, and only the section of p-x lists z
+{ srcinfo app 'depends = p-x'
+  srcinfo p; printf 'pkgname = p-x\n\tdepends = z\n\n'
+  srcinfo z
+} | graph app:p app:z
+
+# foo-git provides foo in the section of pkgbase, and lists z in its own section
+{ srcinfo app 'depends = foo'
+  srcinfo foo-git 'provides = foo'; printf '\tdepends = z\n\n'
+  srcinfo z
+} | graph app:foo-git app:z
+
+# The split packages p-x and p-y depend on each other
+{ srcinfo app 'depends = p-x'
+  srcinfo p; printf 'pkgname = p-x\n\tdepends = p-y\n\npkgname = p-y\n\tdepends = p-x\n\n'
+} | graph app:p
