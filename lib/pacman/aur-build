@@ -63,13 +63,6 @@ usage() {
     exit 1
 }
 
-# mollyguard for makepkg
-if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
-    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
-    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
-    exit 1
-fi
-
 ## option parsing
 opt_short='a:d:D:U:AcCfnrsvzLNRST'
 opt_long=('arg-file:' 'chroot' 'database:' 'force' 'root:' 'sign' 'gpg-sign'
@@ -150,6 +143,7 @@ while true; do
         # makepkg options (common)
         -A|--ignorearch|--ignore-arch)
             chroot_build_args+=(--ignorearch)
+            pkglist_args+=(--ignorearch)
             makepkg_common_args+=(--ignorearch) ;;
         -n|--noconfirm|--no-confirm)
             sync_args+=(--noconfirm)
@@ -201,6 +195,13 @@ while true; do
     esac
     shift
 done
+
+# mollyguard for makepkg (--dump-options is allowed)
+if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
+    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
+    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
+    exit 1
+fi
 
 # Assign environment variables
 db_ext=${db_ext:-$AUR_DBEXT} db_name=${db_name:-$AUR_REPO} db_root=${db_root:-$AUR_DBROOT}
@@ -305,6 +306,12 @@ if [[ ! -w $db_path ]]; then
     exit 13
 fi
 
+# repo-add --wait-for-lock retries forever if it can not create the lock file
+if [[ ! -w $db_root ]]; then
+    printf >&2 '%s: %s: permission denied\n' "$argv0" "$db_root"
+    exit 13
+fi
+
 # Packages are moved from the build directory, resolve relative paths
 if [[ -v db_pool ]]; then
     if [[ ! -d $db_pool ]]; then
@@ -312,6 +319,11 @@ if [[ -v db_pool ]]; then
         exit 2
     fi
     db_pool=$(realpath -- "$db_pool")
+
+    if [[ ! -w $db_pool ]]; then
+        printf >&2 '%s: %s: permission denied\n' "$argv0" "$db_pool"
+        exit 13
+    fi
 fi
 
 # Write successfully built packages to file (#437, #980)
@@ -387,8 +399,9 @@ while IFS= read "${read_args[@]}" -ru "$fd" path; do
             [[ -f $pkgpath ]] && exists+=("$pkgpath")
         done
 
-        # Ensure partial results do not skip the build (#1186)
-        if (( ${#exists[@]} == ${#pkglist[@]} )); then
+        # Ensure partial results do not skip the build (#1186). The list is
+        # empty if the architecture is not supported.
+        if (( ${#pkglist[@]} && ${#exists[@]} == ${#pkglist[@]} )); then
             printf >&2 '%s: warning: skipping existing package (use -f to overwrite)\n' "$argv0"
             printf '%q\n' >&2 "${exists[@]}"
             create_package=0

@@ -224,13 +224,8 @@ subtest 'query_multi: POST request' => sub {
 
     is(scalar @responses, 1, 'one request');
     is_deeply([curl_args($responses[0])],
-              [@curl_opts, 'https://aur.test/rpc/v5/info', '--data-raw', '&arg[]=foo&arg[]=bar'],
+              [@curl_opts, 'https://aur.test/rpc/v5/info', '--data-urlencode', 'arg[]=foo', '--data-urlencode', 'arg[]=bar'],
               'curl arguments');
-};
-
-subtest 'query_multi: terms are url-encoded' => sub {
-    my ($response) = query_multi(type => 'info', terms => ['c++', 'a b']);
-    is((curl_args($response))[-1], '&arg[]=c%2B%2B&arg[]=a%20b', 'encoded data');
 };
 
 subtest 'query_multi: splitno' => sub {
@@ -238,8 +233,8 @@ subtest 'query_multi: splitno' => sub {
     my @responses = query_multi(type => 'info', terms => \@terms, splitno => 2);
 
     is(scalar @responses, 3, 'ceil(5/2) requests');
-    is_deeply([map { (curl_args($_))[-1] } @responses],
-              ['&arg[]=pkg1&arg[]=pkg2', '&arg[]=pkg3&arg[]=pkg4', '&arg[]=pkg5'],
+    is_deeply([map { join('&', grep { /^arg/ } curl_args($_)) } @responses],
+              ['arg[]=pkg1&arg[]=pkg2', 'arg[]=pkg3&arg[]=pkg4', 'arg[]=pkg5'],
               'terms split in order');
 };
 

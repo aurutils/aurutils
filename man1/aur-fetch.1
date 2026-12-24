@@ -140,22 +140,13 @@ uncommitted changes may cause the operation to fail. Furthermore,
 .B git\-rebase
 expects a clean work tree.
 .IP
-With
-.BR \-\-sync=merge ,
-the
+The
 .B \-\-discard
 option checks if new upstream commits are available with
 .BR git\-merge\-base .
-If so, uncommited changes are discarded with
+If so, unstaged changes are discarded with
 .BR git\-checkout .
-.IP
-With
-.BR \-\-sync=rebase ,
-the
-.B \-\-discard
-option runs
-.BR git\-checkout
-unconditionally.
+Staged changes are kept, and may cause the operation to fail.
 .
 .TP
 .BR \-\-existing

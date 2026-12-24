@@ -9,7 +9,7 @@
 script_dir=${BASH_SOURCE%/*}
 cd "$script_dir/.." || exit 2
 
-make -s -C completions bash >/dev/null
+make -s -C completions bash >/dev/null || exit
 
 bc=/usr/share/bash-completion/bash_completion
 if [[ ! -r $bc ]]; then
@@ -69,14 +69,19 @@ while IFS= read -r cmd; do
 done < <(discover_subcommands)
 
 # ---- option coverage ----
-# For each subcommand that implements --dump-options, every emitted
-# long option must appear when completing `aur <cmd> <TAB>`.
+# Every option emitted by --dump-options must appear when completing
+# `aur <cmd> <TAB>`. Only aur-graph (awk) does not implement it.
 # (The completion's _fallback_completion clobbers a global `opts`;
 # use a distinct name here so the outer loop survives it.)
 while IFS= read -r script; do
     cmd=${script##*/aur-}
-    dumped=$(PERL5LIB=perl "$script" --dump-options 2>/dev/null) || continue
-    [[ $dumped ]] || continue
+    [[ $cmd != graph ]] || continue
+
+    dumped=$(PERL5LIB=perl "$script" --dump-options) && [[ $dumped ]] || {
+        FAIL=$((FAIL + 1))
+        printf >&2 'FAIL no options: aur %s\n' "$cmd"
+        continue
+    }
 
     complete_for "aur $cmd "
     while IFS= read -r flag; do

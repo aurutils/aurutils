@@ -42,13 +42,6 @@ usage() {
     exit 1
 }
 
-# mollyguard for makepkg
-if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
-    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
-    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
-    exit 1
-fi
-
 # option parsing
 opt_short=a:j:z
 opt_long=('arg-file:' 'no-prepare' 'jobs:' 'buildscript:' 'margs:' 'makepkg-args:' 'null')
@@ -86,6 +79,13 @@ while true; do
     esac
     shift
 done
+
+# mollyguard for makepkg (--dump-options is allowed)
+if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
+    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
+    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
+    exit 1
+fi
 
 # Single hyphen to denote input taken from stdin
 stdin=0

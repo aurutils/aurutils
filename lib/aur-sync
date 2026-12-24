@@ -86,13 +86,6 @@ if [[ ! -v NO_COLOR ]] && [[ ! -v AUR_DEBUG ]]; then
     [[ -t 2 ]] && colorize
 fi
 
-# mollyguard for makepkg
-if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
-    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
-    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
-    exit 1
-fi
-
 # option parsing
 opt_short='d:D:k:U:ACcfKLnorRSTuv'
 opt_long=('bind:' 'bind-rw:' 'database:' 'directory:' 'ignore:' 'root:'
@@ -254,6 +247,13 @@ while true; do
     esac
     shift
 done
+
+# mollyguard for makepkg (--dump-options is allowed)
+if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
+    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
+    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
+    exit 1
+fi
 
 tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXXX") || exit
 trap 'trap_exit' EXIT

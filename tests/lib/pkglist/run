@@ -1,0 +1,68 @@
+#!/bin/bash
+# Check the cache of aur-pkglist. The list is retrieved from a directory
+# (file://), curl takes Last-Modified from the time of the file.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir "$tmp"/server
+export AUR_LOCATION=file://$tmp/server AUR_METADEST=$tmp/cache
+
+ret=0
+# expect <code> <output> <option>...
+expect() {
+    local code=$1 output=$2 err=0 res
+    shift 2
+    res=$(aur pkglist "$@" 2>"$tmp"/stderr) || err=$?
+
+    if [[ $err != "$code" || $res != "$output" ]]; then
+        printf >&2 '%s: %s: exit %d, expected %d\n' "${BASH_SOURCE[0]}" "$*" "$err" "$code"
+        printf >&2 'output: %s\n' "$res"
+        cat >&2 "$tmp"/stderr
+        ret=1
+    fi
+}
+
+packages=$tmp/server/packages.gz
+printf '%s\n' foo foo-git | gzip >"$packages"
+touch -d '2 hours ago' "$packages"
+expect 0 $'foo\nfoo-git'
+
+# --ttl: age of the cached list in seconds
+printf '%s\n' foo foo-git bar | gzip >"$packages"
+
+expect 0 $'foo\nfoo-git' --ttl=86400
+for ttl in 5m ' 5' 08 -; do
+    expect 1 '' --ttl="$ttl"
+done
+expect 0 $'foo\nfoo-git\nbar' --ttl=0
+
+# several processes update the list at the same time
+seq 200000 | gzip >"$packages"
+
+for i in {1..5}; do
+    rm -r "$tmp"/cache
+    for j in {1..4}; do
+        aur pkglist >"$tmp/list$j" 2>"$tmp/stderr$j" &
+    done
+    wait
+    for j in {1..4}; do
+        if ! cmp <(seq 200000) "$tmp/list$j"; then
+            cat >&2 "$tmp/stderr$j"
+            ret=1
+        fi
+    done
+done
+printf '%s\n' foo foo-git bar | gzip >"$packages"
+expect 0 $'foo\nfoo-git\nbar' --ttl=0
+
+# a cached list is used without any request if negative
+rm -r "$tmp"/server
+expect 0 $'foo\nfoo-git\nbar' --ttl=-1
+
+# patterns which start with a hyphen
+expect 0 foo-git --ttl=-1 -- '-git$'
+expect 0 foo-git --ttl=-1 -F -- -git
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:

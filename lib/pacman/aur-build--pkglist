@@ -9,10 +9,10 @@ fi
 argv0=build--pkglist
 
 # default options
-lint=0 mode=pkglist
+IGNOREARCH=0 lint=0 mode=pkglist
 
 usage() {
-    printf >&2 'usage: %s [--srcinfo] [--lint] [--config <file>]\n' "$argv0"
+    printf >&2 'usage: %s [--ignorearch] [--srcinfo] [--lint] [--config <file>]\n' "$argv0"
     exit 1
 }
 
@@ -30,7 +30,7 @@ source /usr/share/makepkg/util/util.sh
 
 # option parsing
 opt_short='p:'
-opt_long=('buildscript:' 'config:' 'lint' 'srcinfo')
+opt_long=('buildscript:' 'config:' 'ignorearch' 'lint' 'srcinfo')
 opt_hidden=('dump-options')
 
 if ! parseopts "$opt_short" "${opt_long[@]}" "${opt_hidden[@]}" -- "$@"; then
@@ -45,6 +45,8 @@ while true; do
             shift; buildscript=$1 ;;
         --config)
             shift; makepkg_conf=$1 ;;
+        --ignorearch)
+            IGNOREARCH=1 ;;
         --srcinfo)
             mode=srcinfo ;;
         --lint)
@@ -61,15 +63,16 @@ done
 # source follows $PATH, compute absolute path to PKGBUILD (#1115)
 buildscript="$(realpath --strip -- "${buildscript-PKGBUILD}")"
 
+# PKGEXT (packagelist), CARCH (lint). As with makepkg, the PKGBUILD can use
+# these variables, e.g. arch=("$CARCH").
+PKGDEST=${PKGDEST:-$PWD}
+load_makepkg_config "${makepkg_conf-}"
+
 # Sourcing the PKGBUILD should be done without set -e or other modes
 # to match makepkg behavior (e.g. aur/cemu, aur/nicotine-plus-git)
 # shellcheck disable=SC1090
 source_safe "$buildscript"
-PKGDEST=${PKGDEST:-$PWD}
 pkgbase=${pkgbase:-${pkgname[0]}}
-
-# PKGEXT (packagelist), CARCH (lint)
-load_makepkg_config "${makepkg_conf-}"
 
 if (( lint )); then
     source /usr/share/makepkg/lint_pkgbuild.sh

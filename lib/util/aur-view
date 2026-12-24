@@ -30,7 +30,7 @@ trap_exit() {
 }
 
 usage() {
-    plain >&2 'usage: %s [--format] <package...>' "$argv0"
+    printf >&2 'usage: %s [--format] <package...>\n' "$argv0"
     exit 1
 }
 

@@ -9,7 +9,7 @@
 # The packages in "results" stand for the packages in the AUR. A response
 # is this file, with only the packages that match the request:
 #
-#   POST <rpc>/v5/info          Name is one of the names in --data-raw
+#   POST <rpc>/v5/info          Name is one of the names in --data-urlencode
 #   GET  <rpc>/v5/info/NAME     Name is NAME
 #   GET  <rpc>/v5/search/TERM   TERM is part of Name or Description
 #                               (with ?by=name: part of Name)
@@ -33,12 +33,12 @@ sub urldecode {
     return $str;
 }
 
-# Arguments: [options] URL [--data-raw DATA]
+# Arguments: [options] URL [--data-urlencode DATA]...
 my ($url, $data);
 
 for (my $i = 0; $i < @ARGV; $i++) {
-    if ($ARGV[$i] eq '--data-raw') {
-        $data = $ARGV[++$i];
+    if ($ARGV[$i] eq '--data-urlencode') {
+        $data .= '&' . $ARGV[++$i];
     }
     elsif ($ARGV[$i] eq '-A') {
         $i++; # user agent
