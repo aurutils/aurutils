@@ -335,8 +335,12 @@ used by other repositories.
 .
 .TP
 .BR \-\-new
-Only add packages that are not already in the database.
+Only add existing packages that are not already in the database.
 .RB ( repo\-add " " \-n )
+.IP
+The entry of a package that was built, for example with
+.BR \-\-force ,
+is always replaced.
 .
 .TP
 .BR \-\-prevent\-downgrade

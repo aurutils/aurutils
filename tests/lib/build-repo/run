@@ -63,6 +63,25 @@ build -a queue.carch || fail 'arch=("$CARCH")'
 build -a queue.carch || fail 'arch=("$CARCH"), existing package'
 expect_builds 'arch=("$CARCH")' carch
 
+# expect_entry PACKAGE: the database has the checksum of the package file
+expect_entry() {
+    local sum
+    sum=$(sha256sum <"root/$1") || fail "$1 does not exist"
+    bsdtar -xOf root/custom.db.tar.gz '*/desc' | grep -qxF "${sum%% *}" ||
+        fail "$1 does not match its database entry"
+}
+
+# --new: a package which was built replaces its entry, others do not
+reset
+build -a queue.a || fail 'build'
+build --new --force -a queue.a || fail '--new --force'
+expect_builds '--new --force' a a
+expect_entry a-1-1-any.pkg.tar.gz
+
+ln root/custom.db.tar.gz db.previous
+build --new -a queue.a || fail '--new'
+[[ root/custom.db.tar.gz -ef db.previous ]] || fail '--new: existing entry was replaced'
+
 # Directories without write access: exit before building
 for dir in root pool; do
     reset
