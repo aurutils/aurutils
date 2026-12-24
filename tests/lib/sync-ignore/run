@@ -1,0 +1,18 @@
+#!/bin/bash
+# Check that aur-sync prints a warning if the file given with --ignore-file can not be read
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+
+export AURDEST=$tmp/aurdest AUR_ASROOT=1
+unset AUR_REPO AUR_DBROOT AUR_DBEXT
+
+# With an empty repository, no request is sent to the AUR
+repo-add custom.db.tar.gz >/dev/null 2>&1 || exit
+printf '[options]\n[custom]\nServer = file://%s\n' "$tmp" >pacman.conf
+
+aur sync --pacman-conf pacman.conf --upgrades --ignore-file <(echo foo) 2>log || exit
+grep -Fxq 'sync: packages ignored: foo' log || exit
+
+aur sync --pacman-conf pacman.conf --upgrades --ignore-file "$tmp"/none 2>log || exit
+grep -q 'none: can not be read' log

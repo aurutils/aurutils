@@ -68,6 +68,11 @@ Ignore package upgrades listed in
 .IR FILE .
 Defaults to
 .BR $XDG_CONFIG_HOME/aurutils/sync/ignore .
+If
+.I FILE
+is empty, no file is used. If it can not be read,
+.B aur\-sync
+prints a warning.
 Targets are placed on single lines and interpreted as
 .IR <repository>/<package> .
 For example:
