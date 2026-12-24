@@ -56,6 +56,12 @@ The build user is specified with `-U` and has no default. If the invoking user
 is specified, package files are retrieved, inspected and built with access to
 the files of this user.
 
+Other options are passed to `aur-sync(1)` if they are specified after `--`:
+
+```bash
+sync-asroot -U <user> -d custom -u -- --ignore foo
+```
+
 > **Note**
 > Dropping privileges allows to restrict elevated commands during the build process.
 >
