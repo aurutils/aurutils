@@ -25,11 +25,12 @@ satisfies() {
     # Support `unbuffer` if redirecting from `/dev/tty` is insufficient (#1051)
     if command -v unbuffer >/dev/null; then
         unbuffer xargs -d "\n" -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
+
+    # No controlling terminal, e.g. with cron or CI
+    elif ! { : </dev/tty; } 2>/dev/null; then
+        printf >&2 '%s: error: no terminal available, install expect (unbuffer)\n' "$argv0"
+        return 1
     else
-        # No controlling terminal, e.g. with cron or CI
-        if ! { : </dev/tty; } 2>/dev/null; then
-            printf >&2 '%s: warning: no terminal available, install expect (unbuffer)\n' "$argv0"
-        fi
         </dev/tty xargs -d "\n" -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
     fi
 }
@@ -146,5 +147,9 @@ satisfies "${strset[@]}" | provides | while read -r repo package virtual; do
            printf '%s\n' "$virtual" ;;
     esac
 done | sort | uniq
+
+# Other commands are not checked: unbuffer adds warnings of pacsift to its
+# output, and pacinfo fails because they are not a package.
+exit $(( PIPESTATUS[0] != 0 ))
 
 # vim: set et sw=4 sts=4 ft=sh:
