@@ -465,8 +465,10 @@ while IFS= read "${read_args[@]}" -ru "$fd" path; do
 
         # No candidate signature, generate one
         elif (( sign_pkg )); then
+            # The build user can create a link with this name: replace it
             #shellcheck disable=SC2086
-            ${AUR_GPG:-gpg} "${gpg_args[@]}" --output "$p_base".sig -- "$p"
+            ${AUR_GPG:-gpg} "${gpg_args[@]}" --output - -- "$p" >"$tmp/$p_base".sig
+            mv -fT -- "$tmp/$p_base".sig "$p_base".sig
 
             printf >&2 '%s: created signature file %q\n' "$argv0" "$p_base".sig
             siglist+=("$p_base".sig)
