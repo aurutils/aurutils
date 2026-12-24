@@ -296,11 +296,12 @@ fi
 msg >&2 'Using [%s] repository' "$db_name"
 
 # Ignores file can be the result of process substitution (#880)
-: "${ignore_file=$XDG_CONFIG_HOME/aurutils/sync/ignore}"
-
-if [[ -r $ignore_file ]] && [[ ! -d $ignore_file ]]; then
+ignore_path=${ignore_file-$XDG_CONFIG_HOME/aurutils/sync/ignore}
+if [[ -r $ignore_path && ! -d $ignore_path ]]; then
     # Append file ignores to command-line ignores
-    while read -r i; do pkg_i+=("$i"); done < <(select_pkgspec "$db_name" "$ignore_file")
+    while read -r i; do pkg_i+=("$i"); done < <(select_pkgspec "$db_name" "$ignore_path")
+elif [[ $ignore_file ]]; then
+    printf >&2 '%s: %s: can not be read, skipping ignore file\n' "$argv0" "$ignore_file"
 fi
 
 # Diagnostic on which packages are ignored
