@@ -98,3 +98,12 @@ for format in diff log; do
     shown '+package() { foo; }' ||
         fail "--format $format: the change in a merge commit is not shown"
 done
+
+# A merge commit which restores an old revision, with this revision as first parent
+git -C "$tmp"/foo rev-parse HEAD >"$AUR_VIEW_DB"/foo || exit
+git -C "$tmp"/foo reset -q --hard "$(git -C "$tmp"/foo commit-tree \
+    -p version1 -p HEAD -m 'merge' 'version1^{tree}')" || exit
+
+view --format log foo || fail 'aur-view --format log failed'
+shown '-package() { foo; }' ||
+    fail '--format log: a merge commit which restores an old revision is not shown'

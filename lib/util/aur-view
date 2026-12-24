@@ -82,9 +82,10 @@ if (( patch )); then
     log_args+=(--patch)
 fi
 
-# git-log shows no changes for merge commits by default
+# git-log shows no changes for merge commits by default. Compare with every
+# parent: the committer chooses the first one, e.g. an old revision.
 if [[ $log_fmt == log ]]; then
-    log_args+=(--diff-merges=first-parent)
+    log_args+=(--diff-merges=separate)
 fi
 
 tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXX") || exit
