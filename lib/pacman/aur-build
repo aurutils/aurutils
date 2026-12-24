@@ -324,6 +324,13 @@ if [[ -v db_pool ]]; then
         printf >&2 '%s: %s: permission denied\n' "$argv0" "$db_pool"
         exit 13
     fi
+
+    # aur-chroot and arch-nspawn only mount the repository (Server = file://).
+    # It has links to the pool, which can not be resolved in the container
+    # unless the pool is mounted as well.
+    if (( chroot )) && [[ $db_root != "$db_pool" ]]; then
+        chroot_args+=(--bind "${db_pool//:/\\:}")
+    fi
 fi
 
 # Write successfully built packages to file (#437, #980)
