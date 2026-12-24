@@ -7,11 +7,12 @@ aur\-chroot \- build pacman packages with systemd-nspawn
 .OP \-\-build
 .OP \-\-update
 .OP \-\-create
+.OP \-\-run
 .OP \-D directory
 .OP \-C pacman_conf
 .OP \-M makepkg_conf
 .OP \-\-
-.RI [ "package..." ]
+.RI [ "package..." " | " "command..." ]
 .YS
 .
 .SH DESCRIPTION
@@ -61,6 +62,26 @@ package group is also installed.
 .IP
 If packages or package groups are listed on the command-line, these
 are installed instead of the above.
+.
+.TP
+.BI "\-\-run \-\- " command\fR...\fP
+Run
+.I command
+as the build user in the current directory. As with
+.BR \-\-build ,
+the container is upgraded first, and changes to it are discarded. The build user
+may install packages with
+.BR "sudo pacman" .
+For example, to run
+.BR namcap (1)
+on a built package:
+.EX
+
+  $ aur chroot \-\-run \-\- sh \-c 'sudo pacman \-S \-\-noconfirm namcap >&2 && namcap *.pkg.tar.zst'
+
+.EE
+Requires
+.BR "Standalone mode" .
 .
 .TP
 .B \-\-path
@@ -371,7 +392,9 @@ on the host.
 .B \-\-temp
 and
 .B \-\-cargs
-are not available.
+are not available. Use
+.B \-\-run
+instead of the first two.
 .IP \(bu 2
 To resolve package conflicts, run
 .B "pacstrap \-iMc \-C <pacman.conf> /var/lib/aurbuild/<machine>/root gcc\-multilib"

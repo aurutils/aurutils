@@ -21,7 +21,7 @@ makechrootpkg_args=(-cu)  # XXX: allow unsetting these options?
 makepkg_args=()
 
 # default options
-update=0 build=0 create=0 status=0 print_path=0
+update=0 build=0 create=0 status=0 print_path=0 run=0
 
 args_csv() {
     # shellcheck disable=SC2155
@@ -87,6 +87,7 @@ container_build() {
 
 usage() {
     printf >&2 'usage: %s [-BU] [--create] [-CDM path] [package...]\n' "$argv0"
+    printf >&2 '       %s --run [-CDM path] -- command...\n' "$argv0"
     exit 1
 }
 
@@ -94,7 +95,7 @@ opt_short='C:D:M:x:ABNTU'
 opt_long=('directory:' 'pacman-conf:' 'makepkg-conf:' 'build' 'update'
           'create' 'bind:' 'bind-rw:' 'user:' 'makepkg-args:'
           'ignorearch' 'namcap' 'checkpkg' 'temp' 'makechrootpkg-args:'
-          'margs:' 'cargs:' 'nocheck' 'suffix:')
+          'margs:' 'cargs:' 'nocheck' 'suffix:' 'run')
 opt_hidden=('dump-options' 'status' 'path')
 
 if opts=$(getopt -o "$opt_short" -l "$(args_csv "${opt_long[@]}" "${opt_hidden[@]}")" -n "$argv0" -- "$@"); then
@@ -114,6 +115,8 @@ while true; do
             update=1 ;;
         --create)
             create=1 ;;
+        --run)
+            run=1 ;;
         --status)
             status=1 ;;
         --path)  # deprecated
@@ -162,6 +165,11 @@ done
 
 if (( ! AUR_CHROOT_DEVTOOLS )) && (( ${#makechrootpkg_args[@]} > 1 )); then
     printf >&2 '%s: makechrootpkg options require devtools: %s\n' "$argv0" "${makechrootpkg_args[*]:1}"
+    exit 1
+fi
+
+if (( run && (AUR_CHROOT_DEVTOOLS || create || update || build || ! $#) )); then
+    printf >&2 '%s: --run requires a command and AUR_CHROOT_DEVTOOLS=0\n' "$argv0"
     exit 1
 fi
 
@@ -232,7 +240,7 @@ fi
 
 # Print paths to container and used makepkg/pacman paths. This does
 # not require a priorly created container.
-if (( status )) || ! (( update + build + create + print_path )); then
+if (( status )) || ! (( update + build + create + print_path + run )); then
     printf 'chroot:%s\npacman:%s\nmakepkg:%s\n' "$directory" "$pacman_conf" "$makepkg_conf"
     exit 0
 fi
@@ -345,7 +353,7 @@ if [[ ! -d $directory/root ]]; then
     exit 20
 fi
 
-if (( create || update || build )) && (( ! AUR_CHROOT_DEVTOOLS )); then
+if (( create || update || build || run )) && (( ! AUR_CHROOT_DEVTOOLS )); then
     if (( update )); then
         lock_container -x
     else
@@ -382,8 +390,13 @@ if (( print_path )); then
     exit $?
 fi
 
-if (( build )) && (( ! AUR_CHROOT_DEVTOOLS )); then
+if (( build || run )) && (( ! AUR_CHROOT_DEVTOOLS )); then
     lock_container -s  # allow other builds after --update
+
+    if (( build )); then
+        set -- makepkg --syncdeps --noconfirm --log "${makepkg_args[@]}"
+        exec >&2
+    fi
 
     uid=$(id -u ${build_user+"$build_user"})
     gid=$(id -g ${build_user+"$build_user"})
@@ -414,8 +427,7 @@ if (( build )) && (( ! AUR_CHROOT_DEVTOOLS )); then
     $AUR_PACMAN_AUTH systemd-nspawn "${nspawn_args[@]}" --overlay=+/::/ --resolv-conf=copy-host \
          --setenv=BUILDDIR=/build --setenv=TMPDIR=/build \
          --chdir="$PWD" \
-         bash -lc "$(declare -f container_build); set -e; container_build \"\$@\"" bash "$uid" "$gid" \
-         makepkg --syncdeps --noconfirm --log "${makepkg_args[@]}"
+         bash -lc "$(declare -f container_build); set -e; container_build \"\$@\"" bash "$uid" "$gid" "$@"
 
 elif (( build )); then
     # use makechrootpkg -c as default build command (sync /root container)
@@ -423,7 +435,7 @@ elif (( build )); then
     # shellcheck disable=SC2086
     $AUR_PACMAN_AUTH "${auth_args[@]}" makechrootpkg -r "$directory" ${build_user+-U "$build_user"} \
          "${bindmounts_ro[@]/#/-D}" "${bindmounts_rw[@]/#/-d}" \
-         "${makechrootpkg_args[@]}" -- "${makepkg_args[@]}"
-fi >&2
+         "${makechrootpkg_args[@]}" -- "${makepkg_args[@]}" >&2
+fi
 
 # vim: set et sw=4 sts=4 ft=sh:
