@@ -12,8 +12,7 @@ endif
 AURUTILS_LIB := $(shell find lib/ -type f -name 'aur-*')
 TEST_EXEC_PATH := $(CURDIR)/lib:$(CURDIR)/lib/pacman:$(CURDIR)/lib/aurweb:$(CURDIR)/lib/util
 TEST_ENV = env AUR_ENV=/dev/null AUR_EXEC_PATH='$(TEST_EXEC_PATH)' PERL5LIB='$(CURDIR)/perl'
-# use the built aur instead of the one in PATH:
-#TEST_ENV += PATH="$(CURDIR):$$PATH"
+TEST_ENV += PATH="$(CURDIR):$$PATH"
 
 .PHONY: shellcheck install build completion aur test issue-test test-shell
 
