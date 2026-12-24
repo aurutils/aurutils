@@ -266,9 +266,16 @@ if [[ ! -d $directory/root ]]; then
 fi
 
 if (( update )); then
-    # locking is done by systemd-nspawn
+    # makechrootpkg takes the same lock to copy the container. Without this file
+    # (created as root by mkarchroot and makechrootpkg), there is no such process.
+    lock=()
+    if [[ -r $directory/root.lock ]]; then
+        flock --nonblock "$directory"/root.lock true ||
+            printf '%s: %s is currently in use, please wait...\n' "$argv0" "$directory"/root
+        lock=(flock "$directory"/root.lock)
+    fi
     # shellcheck disable=SC2086
-    $AUR_PACMAN_AUTH arch-nspawn -C "$pacman_conf" -M "$makepkg_conf" "$directory"/root \
+    "${lock[@]}" $AUR_PACMAN_AUTH arch-nspawn -C "$pacman_conf" -M "$makepkg_conf" "$directory"/root \
          "${bindmounts_ro[@]/#/--bind-ro=}" \
          "${bindmounts_rw[@]/#/--bind=}" pacman -Syu --noconfirm "$@"
 fi >&2
