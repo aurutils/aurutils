@@ -24,13 +24,13 @@ satisfies() {
     #global sift_args
     # Support `unbuffer` if redirecting from `/dev/tty` is insufficient (#1051)
     if command -v unbuffer >/dev/null; then
-        unbuffer  xargs -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
+        unbuffer xargs -d "\n" -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
     else
         # No controlling terminal, e.g. with cron or CI
         if ! { : </dev/tty; } 2>/dev/null; then
             printf >&2 '%s: warning: no terminal available, install expect (unbuffer)\n' "$argv0"
         fi
-        </dev/tty xargs -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
+        </dev/tty xargs -d "\n" -a <(printf -- "--satisfies=%s\n" "$@") pacsift "${sift_args[@]}"
     fi
 }
 
