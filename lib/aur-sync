@@ -373,7 +373,8 @@ aur format -f '%n\t%b\t%v\n' "$tmp"/depends.jsonl | sort -u >"$tmp"/pkginfo
       fi
 
       # Note: this uses pacman's copy of the repo (as used by makepkg -s)
-      cut -f1 "$tmp"/pkginfo | aur repo-filter "${filter_args[@]}" | complement "$tmp"/argv
+      cut -f1 "$tmp"/pkginfo | aur repo-filter "${filter_args[@]}" >"$tmp"/provided
+      complement "$tmp"/argv <"$tmp"/provided
   fi
 } >"$tmp"/filter
 
