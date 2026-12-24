@@ -1,7 +1,6 @@
 package AUR::Depends;
 use v5.40;
 
-use List::Util qw(first);
 use Carp;
 use Exporter qw(import);
 use AUR::Vercmp qw(vercmp);
@@ -328,8 +327,7 @@ sub graph {
 
 =head2 prune($dag, $installed)
 
-Remove specified nodes from a dependency graph. Every dependency is
-checked against every pkgname provided (quadratic complexity).
+Remove specified nodes from a dependency graph.
 
 The keys of removed nodes are returned in an array.
 
@@ -357,16 +355,13 @@ sub prune {
     if (not scalar @{$installed}) {
         return ();
     }
+    my %installed = map { $_ => 1 } @{$installed};
     my @removals;
 
     # Remove reverse dependencies for installed targets
     for my $dep (keys %{$dag}) {  # list returned by `keys` is a copy
         for my $name (keys %{$dag->{$dep}}) {
-            my $found = first { $name eq $_ } @{$installed};
-
-            if (defined $found) {
-                delete $dag->{$dep}->{$found};
-            }
+            delete $dag->{$dep}->{$name} if $installed{$name};
         }
     }
 
@@ -375,9 +370,7 @@ sub prune {
             delete $dag->{$dep};  # Remove targets that are no longer required
             push(@removals, $dep);
         }
-        my $found = first { $dep eq $_ } @{$installed};
-
-        if (defined $found) {
+        if ($installed{$dep}) {
             delete $dag->{$dep};  # Remove targets that are installed
             push(@removals, $dep);
         }
