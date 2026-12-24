@@ -84,3 +84,10 @@ cmp "$AUR_ROOT"/remote-pkgbase "$tmp"/previous-list
 mv "$tmp"/unavailable.git "$tmp"/mirror.git
 AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo >/dev/null 2>&1
 [[ $(subject foo) == 'foo new' ]]
+
+# The name of a branch is not taken as an option of git-fetch
+option='--upload-pack=touch${IFS}marker'
+git -C "$tmp"/mirror.git update-ref "refs/heads/$option" foo
+git -C "$tmp"/mirror.git update-ref refs/heads/-- foo
+AUR_ROOT=$tmp/options aur fetch--mirror "$option" -- foo >/dev/null 2>&1
+[[ ! -e $tmp/options/marker ]]
