@@ -59,7 +59,8 @@ or
 returns 0 if no errors occurred, 1 if an invalid option or no
 arguments were supplied, and 2 on a
 .BR curl (1)
-error.
+error, or if the response has more than one line (for example a HTML
+page).
 .
 .SH ENVIRONMENT
 .TP
