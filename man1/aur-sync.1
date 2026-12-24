@@ -511,6 +511,27 @@ and
 .B PKGBUILD
 files.
 .
+.SS Concurrent processes
+The directory of each package in the queue is locked with
+.BR flock (1)
+before files are inspected, until
+.B aur\-sync
+exits. If a package is locked by another process,
+.B aur\-sync
+and
+.BR aur\-fetch (1)
+print a message and wait. This includes
+.B aur\-fetch
+if it is run from the file manager of
+.BR aur\-view (1)
+for a package in the queue, and
+.B aur\-sync \-\-no\-build
+if another process builds the package. Directories are not locked between separate
+runs of
+.B aur\-view
+and
+.BR aur\-build (1).
+.
 .SH SEE ALSO
 .ad l
 .nh

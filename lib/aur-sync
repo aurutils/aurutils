@@ -57,6 +57,11 @@ complement() {
 }
 
 trap_exit() {
+    # A daemon started by a build may still have the lock files open
+    for fd in "${locks[@]}"; do
+        flock -u "$fd"
+    done
+
     if [[ ! -v AUR_DEBUG ]]; then
         rm -rf -- "$tmp"
     else
@@ -108,7 +113,7 @@ else
     usage
 fi
 
-unset pkg pkg_i repo repo_p ignore_file stdout_file
+unset locks pkg pkg_i repo repo_p ignore_file stdout_file
 while true; do
     case "$1" in
         # sync options
@@ -411,6 +416,18 @@ if (( download )); then
 else
     xargs -a "$tmp"/queue stat -- >/dev/null || exit 2 # ensure all directories are available
 fi
+
+# Other processes can not change the package files between the inspection and
+# the end of the build. The locks are taken in the same order by every process,
+# otherwise two of them can wait for each other.
+while read -r pkg; do
+    exec {fd}<"$pkg" || exit
+    if ! flock --nonblock "$fd"; then
+        printf >&2 '%s: %s is currently in use, please wait...\n' "$argv0" "$pkg"
+        flock "$fd" || exit
+    fi
+    locks+=("$fd")
+done < <(LC_ALL=C sort "$tmp"/queue)
 
 # Inspect package files. Build files are not processed before this point: the
 # queue follows from AUR metadata (aur-depends). Dependencies are resolved a
