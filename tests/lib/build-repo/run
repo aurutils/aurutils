@@ -1,0 +1,55 @@
+#!/bin/bash
+# Check which packages aur-build builds, and adds to a local repository.
+if (( EUID == 0 )); then
+    exit 0  # makepkg does not run as root
+fi
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+
+unset AUR_REPO AUR_DBROOT AUR_DBEXT AUR_BUILD_PKGLIST AUR_MAKEPKG AUR_MAKEPKG_GNUPGHOME
+unset BUILDDIR GPGKEY PKGDEST PKGEXT
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    [[ ! -s $tmp/log ]] || cat >&2 "$tmp"/log
+    exit 1
+}
+
+printf '[options]\n[custom]\nServer = file://%s\n' "$tmp"/root >pacman.conf
+printf '%s\n' CARCH=x86_64 'OPTIONS=(!debug)' PKGEXT=.pkg.tar.gz SRCEXT=.src.tar.gz >makepkg.conf
+
+# pkgbuild NAME ARCH [LINE]...: each build is written to builds, and results in
+# a package with a different checksum
+pkgbuild() {
+    mkdir "$1"
+    printf '%s\n' "pkgname=$1" pkgver=1 pkgrel=1 "arch=($2)" "${@:3}" \
+        "package() { echo $1 >>'$tmp'/builds; cp '$tmp'/builds \"\$pkgdir\"; }" >"$1"/PKGBUILD
+    echo "$1" >"queue.$1"
+}
+
+# remove all packages
+reset() {
+    rm -rf root pool builds
+    mkdir root pool
+    repo-add root/custom.db.tar.gz >/dev/null 2>&1 || fail 'repo-add failed'
+}
+
+build() {
+    aur build --no-sync --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf "$@" >log 2>&1
+}
+
+# expect_builds MESSAGE NAME...: packages which were built since reset
+expect_builds() {
+    [[ $(cat builds 2>/dev/null) == "$(printf '%s\n' "${@:2}")" ]] || fail "$1"
+}
+
+# A package for a different architecture is not taken as existing, and with
+# --ignorearch built only once.
+pkgbuild arm aarch64
+reset
+! build -a queue.arm || fail 'different architecture: exit status 0'
+build --ignorearch -a queue.arm || fail '--ignorearch'
+build --ignorearch -a queue.arm || fail '--ignorearch, existing package'
+expect_builds '--ignorearch' arm

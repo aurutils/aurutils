@@ -143,6 +143,7 @@ while true; do
         # makepkg options (common)
         -A|--ignorearch|--ignore-arch)
             chroot_build_args+=(--ignorearch)
+            pkglist_args+=(--ignorearch)
             makepkg_common_args+=(--ignorearch) ;;
         -n|--noconfirm|--no-confirm)
             sync_args+=(--noconfirm)
@@ -387,8 +388,9 @@ while IFS= read "${read_args[@]}" -ru "$fd" path; do
             [[ -f $pkgpath ]] && exists+=("$pkgpath")
         done
 
-        # Ensure partial results do not skip the build (#1186)
-        if (( ${#exists[@]} == ${#pkglist[@]} )); then
+        # Ensure partial results do not skip the build (#1186). The list is
+        # empty if the architecture is not supported.
+        if (( ${#pkglist[@]} && ${#exists[@]} == ${#pkglist[@]} )); then
             printf >&2 '%s: warning: skipping existing package (use -f to overwrite)\n' "$argv0"
             printf '%q\n' >&2 "${exists[@]}"
             create_package=0
