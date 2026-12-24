@@ -36,6 +36,25 @@ for ttl in 5m ' 5' 08 -; do
 done
 expect 0 $'foo\nfoo-git\nbar' --ttl=0
 
+# several processes update the list at the same time
+seq 200000 | gzip >"$packages"
+
+for i in {1..5}; do
+    rm -r "$tmp"/cache
+    for j in {1..4}; do
+        aur pkglist >"$tmp/list$j" 2>"$tmp/stderr$j" &
+    done
+    wait
+    for j in {1..4}; do
+        if ! cmp <(seq 200000) "$tmp/list$j"; then
+            cat >&2 "$tmp/stderr$j"
+            ret=1
+        fi
+    done
+done
+printf '%s\n' foo foo-git bar | gzip >"$packages"
+expect 0 $'foo\nfoo-git\nbar' --ttl=0
+
 # a cached list is used without any request if negative
 rm -r "$tmp"/server
 expect 0 $'foo\nfoo-git\nbar' --ttl=-1

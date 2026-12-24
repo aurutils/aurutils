@@ -102,6 +102,10 @@ fi
 # packages.gz cache
 mkdir -p -- "$AUR_METADEST"
 
+# Wait for other processes which update the list
+exec {fd}<"$AUR_METADEST"
+flock "$fd" || exit
+
 if [[ ! -s $AUR_METADEST/headers_$pkglist || ! -s $AUR_METADEST/$pkglist ]]; then
     update=1
 
@@ -142,6 +146,7 @@ if (( update )); then
         gunzip -f "$AUR_METADEST/$pkglist.gz"
     fi
 fi >&2
+exec {fd}<&- # release lock
 
 # pattern match
 case $mode in
