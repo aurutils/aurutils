@@ -1,0 +1,59 @@
+#!/bin/bash
+# Check the output and exit status of aur-repo-filter.
+#
+# The repository extra has foo 1-1, which provides bar=1.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir -p "$tmp"/db/{local,sync} "$tmp"/foo-1-1
+printf '%%%s%%\n%s\n\n' FILENAME foo-1-1-any.pkg.tar NAME foo BASE foo VERSION 1-1 \
+    ARCH any PROVIDES bar=1 >"$tmp"/foo-1-1/desc
+bsdtar -czf "$tmp"/db/sync/extra.db -C "$tmp" foo-1-1 || exit
+
+printf '[options]\nDBPath = %s\n' "$tmp"/db >"$tmp"/empty.conf
+{ cat "$tmp"/empty.conf
+  printf '[extra]\nServer = file://%s\n' "$tmp"
+} >"$tmp"/pacman.conf
+
+ret=0
+# expect <code> <output> <config> <input>...: compare status and output
+expect() {
+    local code=$1 output=$2 config=$3 err=0 res
+    shift 3
+    res=$(printf '%s\n' "$@" | "${no_tty[@]}" aur repo-filter --config "$tmp/$config" --sync 2>"$tmp"/stderr) || err=$?
+
+    if [[ $err != "$code" || ${res//$'\n'/ } != "$output" ]]; then
+        printf >&2 '%s: %s (%s): exit %d, expected %d\n' "${BASH_SOURCE[0]}" "$*" "$config" "$err" "$code"
+        printf >&2 'output: %s\n' "$res"
+        cat >&2 "$tmp"/stderr
+        ret=1
+    fi
+}
+
+# pacsift needs a terminal or unbuffer
+if ! command -v unbuffer >/dev/null; then
+    no_tty=(setsid --wait)
+    expect 1 '' pacman.conf foo
+    no_tty=()
+    { : </dev/tty; } 2>/dev/null || exit $ret
+fi
+
+# baz is not found
+expect 0 'bar foo' pacman.conf foo bar baz
+
+# names are not split, or taken as an option of pacsift
+expect 0 'bar foo' pacman.conf foo 'baz --invert' "it's"
+
+# no results
+expect 0 '' pacman.conf baz
+
+# pacsift fails: no repositories
+expect 1 '' empty.conf foo
+
+# pacsift only prints a warning: option of an older pacman version
+sed '/^DBPath/a TotalDownload' "$tmp"/pacman.conf >"$tmp"/old.conf
+expect 0 'bar foo' old.conf foo baz
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:
