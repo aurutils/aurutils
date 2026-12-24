@@ -19,6 +19,11 @@ warn() {
     printf >&2 "%s: $1" fetch "${@:2}"
 }
 
+# Print the last commit. Its title can contain escape sequences.
+log_head() {
+    command git -C "$1" --no-pager log --pretty=reference -1 | sed 's/[^[:print:]\t]/?/g'
+}
+
 sync_should_merge() {
     local upstream=$1 dest=$2 pkg=$3
 
@@ -207,7 +212,7 @@ if (( AUR_FETCH_USE_MIRROR > 0 )); then
     if (( ${#aur_packages[@]} )); then
         while IFS=: read -r pkg head; do
             printf "Cloning into '%s'\n" "$pkg"
-            git -C "$pkg" --no-pager log --pretty=reference -1
+            log_head "$pkg"
 
             results clone "$git_empty_object" "$head" "$PWD"/"$pkg" "$results_file"
 
@@ -242,7 +247,7 @@ for pkg in "${!packages[@]}"; do
         head=$(git -C "$pkg" rev-parse --verify HEAD)
 
         if [[ $head ]]; then
-            git -C "$pkg" --no-pager log --pretty=reference -1
+            log_head "$pkg"
         fi
 
         results clone "$git_empty_object" "${head:-$git_empty_object}" "$PWD"/"$pkg" "$results_file"
@@ -323,7 +328,7 @@ for pkg in "${!packages[@]}"; do
             reset)
                 dest=$upstream
 
-                git reset --hard "$dest"
+                git reset --quiet --hard "$dest" && log_head "$pkg"
             ;;
             fetch)
                 dest=$upstream
