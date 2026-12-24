@@ -1,3 +1,37 @@
+## 23.5 (next)
+
+* `aur-build`
+  + do not skip new packages with an unsupported architecture or
+    `arch=("$CARCH")`, if debug packages are disabled
+  + exit 13 if the repository or pool directory is not writable
+
+* `aur-fetch`
+  + `AUR_FETCH_USE_MIRROR`: keep the package list if the mirror is not available
+
+* `aur-pkglist`
+  + `--ttl`: exit 1 on an invalid number, use the cached list if negative
+  + support patterns which start with `-`
+  + wait for other `aur-pkglist` processes
+
+* `aur-query`, `aur-search`, `aur-depends`
+  + support requests larger than 128 KiB
+
+* `aur-srcver`
+  + exit 1 if a directory is no longer accessible after `makepkg`
+
+* `aur-view`
+  + print the usage for an invalid option
+
+* `completions`
+  + `bash`: add missing options if `make` is run as root
+  + `make` fails if the options of a command can not be printed
+
+* `man1`
+  + correct `aur-fetch --discard` and `aur-pkglist --ttl`
+
+* `tests`
+  + add `build-repo` and `pkglist`
+
 ## 23.4
 
 * `aur-depends`
