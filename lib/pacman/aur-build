@@ -366,7 +366,8 @@ fi
 # Early check for `makepkg` buildscript
 buildscript=${buildscript:-PKGBUILD}
 
-while IFS= read "${read_args[@]}" -ru "$fd" path; do
+# `read` returns 1 for a last line without a newline, but sets the variable
+while IFS= read "${read_args[@]}" -ru "$fd" path || [[ $path ]]; do
     cd -- "$startdir"
     [[ $path ]] && cd -- "$path"
 

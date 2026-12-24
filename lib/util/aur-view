@@ -106,7 +106,8 @@ packages=()
 if [[ -v queue ]]; then
     exec {fd}< "$queue"
 
-    while read -ru "$fd"; do
+    # `read` returns 1 for a last line without a newline, but sets the variable
+    while read -ru "$fd" || [[ $REPLY ]]; do
         [[ $REPLY ]] && packages+=("$REPLY")
     done
 else
