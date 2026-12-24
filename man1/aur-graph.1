@@ -63,6 +63,16 @@ encountered in specified
 files. Defaults to
 .BR 0 .
 .
+.SH NOTES
+If several packages in the input fulfill a dependency, only one is
+printed: the package of that name, or else the first one with a matching
+.BR provides .
+.PP
+If none matches,
+.B aur\-graph
+exits with status 1. If the input has no package of that name, a warning
+is printed instead: another repository may fulfill the dependency.
+.
 .SH EXAMPLES
 .B aur\-graph
 supports
