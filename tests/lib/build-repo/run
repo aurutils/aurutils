@@ -53,3 +53,10 @@ reset
 build --ignorearch -a queue.arm || fail '--ignorearch'
 build --ignorearch -a queue.arm || fail '--ignorearch, existing package'
 expect_builds '--ignorearch' arm
+
+# makepkg.conf is read before the PKGBUILD
+pkgbuild carch '"$CARCH"'
+reset
+build -a queue.carch || fail 'arch=("$CARCH")'
+build -a queue.carch || fail 'arch=("$CARCH"), existing package'
+expect_builds 'arch=("$CARCH")' carch

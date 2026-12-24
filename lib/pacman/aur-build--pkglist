@@ -63,15 +63,16 @@ done
 # source follows $PATH, compute absolute path to PKGBUILD (#1115)
 buildscript="$(realpath --strip -- "${buildscript-PKGBUILD}")"
 
+# PKGEXT (packagelist), CARCH (lint). As with makepkg, the PKGBUILD can use
+# these variables, e.g. arch=("$CARCH").
+PKGDEST=${PKGDEST:-$PWD}
+load_makepkg_config "${makepkg_conf-}"
+
 # Sourcing the PKGBUILD should be done without set -e or other modes
 # to match makepkg behavior (e.g. aur/cemu, aur/nicotine-plus-git)
 # shellcheck disable=SC1090
 source_safe "$buildscript"
-PKGDEST=${PKGDEST:-$PWD}
 pkgbase=${pkgbase:-${pkgname[0]}}
-
-# PKGEXT (packagelist), CARCH (lint)
-load_makepkg_config "${makepkg_conf-}"
 
 if (( lint )); then
     source /usr/share/makepkg/lint_pkgbuild.sh
