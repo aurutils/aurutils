@@ -306,6 +306,12 @@ if [[ ! -w $db_path ]]; then
     exit 13
 fi
 
+# repo-add --wait-for-lock retries forever if it can not create the lock file
+if [[ ! -w $db_root ]]; then
+    printf >&2 '%s: %s: permission denied\n' "$argv0" "$db_root"
+    exit 13
+fi
+
 # Packages are moved from the build directory, resolve relative paths
 if [[ -v db_pool ]]; then
     if [[ ! -d $db_pool ]]; then
@@ -313,6 +319,11 @@ if [[ -v db_pool ]]; then
         exit 2
     fi
     db_pool=$(realpath -- "$db_pool")
+
+    if [[ ! -w $db_pool ]]; then
+        printf >&2 '%s: %s: permission denied\n' "$argv0" "$db_pool"
+        exit 13
+    fi
 fi
 
 # Write successfully built packages to file (#437, #980)

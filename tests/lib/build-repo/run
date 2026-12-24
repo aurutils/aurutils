@@ -45,6 +45,8 @@ expect_builds() {
     [[ $(cat builds 2>/dev/null) == "$(printf '%s\n' "${@:2}")" ]] || fail "$1"
 }
 
+pkgbuild a any
+
 # A package for a different architecture is not taken as existing, and with
 # --ignorearch built only once.
 pkgbuild arm aarch64
@@ -60,3 +62,14 @@ reset
 build -a queue.carch || fail 'arch=("$CARCH")'
 build -a queue.carch || fail 'arch=("$CARCH"), existing package'
 expect_builds 'arch=("$CARCH")' carch
+
+# Directories without write access: exit before building
+for dir in root pool; do
+    reset
+    chmod a-w "$dir"
+    build --pool=pool -a queue.a
+    err=$?
+    chmod u+w "$dir"
+    (( err == 13 )) || fail "$dir is not writable: exit status $err"
+    expect_builds "$dir is not writable"
+done
