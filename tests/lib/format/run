@@ -49,6 +49,13 @@ err=0; aur format data/ascii.json || err=$?
 err=0; aur format -f '%n' /does/not/exist || err=$?
 [[ $err == 2 ]]
 
+# file names are not run as a command, - is standard input
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+printf '{"Name":"file"}\n' >"$tmp/true|"
+[[ $(cd "$tmp"; printf '{"Name":"stdin"}\n' | aur format -f '%n ' 'true|' - 'true|') == 'file stdin file ' ]]
+[[ $(cd "$tmp"; aur format --gron 'true|') == *'json.Name = "file";' ]]
+
 # check for errors on invalid inputs
 err=0; aur format -f '%n' data/error.json || err=$? # response error
 [[ $err == 4 ]]
