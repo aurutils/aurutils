@@ -130,6 +130,13 @@ sub query {
     if (defined $args{by}) {
         $path = join('?by=', $path, $args{by});
     }
+
+    # Upstream bug: aur.archlinux.org responds with 404 if the term in the path
+    # has a slash, also if encoded as %2F
+    if ($args{type} eq 'search' and $args{term} =~ m{/}) {
+        $path = "$aur_rpc/v$aur_rpc_ver/search?arg=$term";
+        $path .= "&by=$args{by}" if defined $args{by};
+    }
     my $response = query_curl($path);
 
     defined $args{callback} ? return $args{callback}->($response)

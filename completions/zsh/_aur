@@ -41,6 +41,8 @@ _aur_build_sync_args=(
  makepkg'
     '--makepkg-conf=[the makepkg.conf to use for makepkg, for chroot also inside the container]:configuration file: _files'
     '(-A --ignore-arch)'{-A,--ignore-arch}'[ignore a missing or incomplete arch field in the build script]'
+    '(-C --clean)'{-C,--clean}'[clean up leftover work files and directories after a successful build]'
+    '--cleanbuild[remove the source directory before building the package]'
     '(-c --chroot)'{-c,--chroot}'[build packages inside a systemd-nspawn container with archbuild]'
     '(-D --directory)'{-D,--directory=}'[the base directory for containers]:directory: _files -/'
     '(-f --force)'{-f,--force}'[continue the build process if a package with the same name is found]'
@@ -54,6 +56,7 @@ _aur_build_sync_args=(
     '*--bind=[bind a directory read-only to the container]:directory: _files -/'
 
     # repo-add
+    '--no-sync[do not sync the local repository after building]'
     '--new[only add packages that are not already in the database]'
     '--prevent-downgrade[do not add packages to the database if a newer version is already present]'
     '(-R --remove)'{-R,--remove}'[remove old package files from disk when updating their entry in the database]'
@@ -62,6 +65,7 @@ _aur_build_sync_args=(
     # Repo args
     '--pacman-conf=[the pacman.conf used for syncing and retriving local repositories, for chroot also used inside the container]:configuration file: _files'
     '--root=[the root directory for the repository]:directory: _files -/'
+    '--pool=[the pool directory for the repository]:directory: _files -/'
     '(-d --database)'{-d,--database=}'[the name of the pacman database]:repository: _aur_repositories'
 )
 
@@ -73,19 +77,23 @@ _aur-build() {
 
         # Options
         '(-a --arg-file)'{-a,--arg-file=}'[a text file describing directories containing PKGBUILD relative to the current directory]:file: _files'
-        '--dry-run[display the package names without building anything]'
-        '--no-sync[do not sync the local repository after building]'
         '--pkgver[run makepkg -od before checking existing packages]'
 
+        '(-z --null)'{-z,--null}'[assume that --arg-file is delimited by null bytes instead of newlines]'
+        '--dbext=[the file extension of the pacman database]:extension: '
+
         # Makechrootpkg options
+        '--base-packages=[(comma separated) packages or package groups to install in the container]:packages: '
+        '*'{--makechrootpkg-args=,--cargs=}'[additional (comma separated) arguments to be passed to makechrootpkg]:arguments:_sequence __aur_complete_for
+     makechrootpkg'
         '(-N --namcap)'{-N,--namcap}'[run namcap on the build package]'
         '--checkpkg[run checkpkg on the build package]'
 
         # makepkg options
         '--no-check[do not run the check function in the PKGBUILD]'
         '(-s --syncdeps)'{-s,--syncdeps}'[install missing dependencies using pacman]'
-        '(-C --clean)'{-C,--clean}'[clean up leftover work files and directories after a successful build]'
-        '--buildscript[read the package script instead of the PKGBUILD]:: _files'
+        '--makepkg-gnupghome=[the gpg home directory used with makepkg]:directory: _files -/'
+        '--buildscript=[read the package script instead of the PKGBUILD]:file: _files'
     )
     _arguments -s $args $_aur_build_sync_args
 }
@@ -108,6 +116,12 @@ _aur-chroot() {
         '*'{--makepkg-args=,--margs=}'[additional (comma separated) makepkg arguments for makechrootpkg]:arguments:_sequence __aur_complete_for
      makepkg'
         '(-M --makepkg-conf)'{-M,--makepkg-conf=}'[the makepkg.conf to use inside the container]:configuration file: _files'
+        '(-A --ignorearch)'{-A,--ignorearch}'[ignore a missing or incomplete arch field in the build script]'
+        '--nocheck[do not run the check function in the PKGBUILD]'
+        '--checkpkg[run checkpkg on the built package]'
+        '(-N --namcap)'{-N,--namcap}'[run namcap on the built package]'
+        '(-T --temp)'{-T,--temp}'[build in a temporary container]'
+        '--user=[run the host makepkg instance as the specified user]:user: _users'
         '--path[print the path to the container template]'
         
         + '(pacman_conf)'
@@ -128,14 +142,22 @@ _aur-depends() {
         '--no-checkdepends[do not consider checkdepends when resolving dependencies]'
         '--no-depends[do not consider depends when resolving dependencies]'
         '--no-makedepends[do not consider makedepends when resolving dependencies]'
+        '--no-provides[do not consider virtual dependencies (provides)]'
+        '*'{--ignore=,--assume-installed=}'[(comma separated) packages assumed to be installed]:package: _aur_packages'
         '--optdepends[consider optdepends when resolving dependencies]'
 
         + '(mode)'
         {-G,--graph}'[print dependency information (AUR-only) to stdout as edges]'
         {-b,--pkgbase}'[print dependency information (AUR-only) to stdout as pkgbase, in total order]'
         {-n,--pkgname}'[print dependency information (AUR-only) to stdout as pkgname, in total order]'
-        {-a,--pkgname-all}'[print dependency information to stdout as pkgname in total order]'
         {-t,--table}'[output dependency information as a tab separated table]'
+        {-J,--json}'[print dependency information as JSON]'
+        '--jsonl[print dependency information as JSON Lines]'
+
+        + options
+        '(-a --all --show-all)'{-a,--all,--show-all}'[include dependencies which are not in AUR, implies --pkgname]'
+        '(-r --reverse)'{-r,--reverse}'[print pairs in reverse order, as input for tsort]'
+        '(-v --verify)'{-v,--verify}'[check versioned dependencies]'
 
         + positional
         '*:pkgname: _aur_packages'
@@ -150,7 +172,6 @@ _aur-fetch() {
     sync_types[reset]="discard local changes"
     sync_types[merge]="run git-merge to incorporate upstream changes"
     sync_types[rebase]="run git-rebase to incorporate upstream changes"
-    sync_types[fetch]="only run git-fetch"
 
     local -a sync_type_strings=()
     local k
@@ -159,13 +180,22 @@ _aur-fetch() {
     done
 
     args=(
-        '--existing[if a package has no matching repository on AUR, ignore it instead of running git-clone]'
+        '(-e --existing)'{-e,--existing}'[if a package has no matching repository on AUR, ignore it instead of running git-clone]'
         '(-r --recurse)'{-r,--recurse}'[download packages and their dependencies with aur-depends]'
         '--results=[write colon-delimited output to FILE]:file: _files'
-        '--discard[discard uncommited changes if git-rebase or git-merge result in new commits]'
-        "(--sync)--rebase[${sync_types[rebase]}, alias for --sync=rebase]"
-        "(--sync)--reset[${sync_types[reset]}, alias for --sync=reset]"
-        "(--sync)--fetch-only[${sync_types[fetch]}, alias for --sync=fetch]"
+        '(-f --discard)'{-f,--discard}'[discard uncommitted changes if git-rebase or git-merge result in new commits]'
+        '--ff[run git-merge --ff]'
+        '--ff-only[run git-merge --ff-only]'
+        '--no-ff[run git-merge or git-rebase with --no-ff]'
+        '--no-commit[run git-merge --no-commit]'
+
+        + '(sync)'
+        {-S,--auto}'[run git-rebase for repositories with aurutils.rebase set]'
+        "--merge[${sync_types[merge]}]"
+        "--rebase[${sync_types[rebase]}]"
+        "--reset[${sync_types[reset]}]"
+
+        + positional
     )
     # This is to handle the fact that -r/--recurse changes the meaning of positional arguments
     if [[ $words[(ie)-r] -le ${#words} || $words[(ie)--recurse] -le ${#words} ]]; then
@@ -175,6 +205,20 @@ _aur-fetch() {
     fi
 
 
+}
+
+_aur-format() {
+    local -a args
+
+    args=(
+        '(-f --format --gron)'{-f,--format=}'[format output according to FORMAT, e.g. "%n %v"]:format: '
+        '(-f --format)--gron[format output similar to gron]'
+        '(-d --delim)'{-d,--delim=}'[the delimiter for expanding arrays]:delimiter: '
+        '(-v --verbose)'{-v,--verbose}'[replace empty fields with a hyphen]'
+        '--time-format=[the strftime format for dates]:format: '
+        '*:file: _files'
+    )
+    _arguments -s $args
 }
 
 _aur-graph() {
@@ -193,18 +237,18 @@ _aur-pkglist() {
         + '(source)'
         {-b,--pkgbase}'[retrieve pkgbase.gz instead of packages.gz]'
         '--users[retrieve users.gz instead of packages.gz]'
-        {-i,--info}'[retrieve AUR metadata from search-type requests]'
-        {-s,--search}'[retrieve AUR metadata from info-type requests]'
+        {-i,--info}'[retrieve AUR metadata from info-type requests]'
+        {-s,--search}'[retrieve AUR metadata from search-type requests]'
 
         + '(mode)'
         {-F,--fixed-strings}'[interpret the given pattern as a list of fixed strings separated by newline]'
         {-P,--perl-regexp}'[interpret the given pattern as a Perl compatible regular expression]'
         '--plain[print the package list to standard output (default)]'
-        {-J,--json}'[interpret the given pattern as a jq pattern (default for --search and --info)]'
         {-q,--quiet}'[update the package list and print its path to standard output]'
 
         + options
         '(-t --ttl)'{-t,--ttl}'[set the delay in seconds before a new list is retrived (defaullt 300)]:delay in seconds: '
+        '--systime[use the system clock when verifying the modification date of the list]'
         '(-v --verify)'{-v,--verify}'[verify checksums of the compressed list with sha256sum]'
     )
     _arguments -s $args
@@ -231,6 +275,7 @@ _aur-repo() {
         '(upgrade)'{-l,--list}'[list the contents of a local repository]'
         '(upgrade)'{-t,--table}'[list the contents of a local repository with more detail]'
         '(upgrade)'{-J,--json}'[list the local repository in JSON format]'
+        '(upgrade)--jsonl[list the local repository in JSON Lines format]'
         '(upgrade)'{-f,--format=}'[format output according to key]:key:(%a %b %c %C %d %D %e %f %F %g %M %n %O %P %U %v)'
         '(upgrade)--list-path[list the paths of configured local repositories]'
         '(upgrade)--list-repo[list the names of configured local repositories]'
@@ -245,6 +290,13 @@ _aur-repo() {
         '--status[print status information to standard output]'
         '(-c --config)'{-c,--config=}'[set an alternate pacman.conf file path]:config file: _files'
         '(-d --database --repo)'{-d,--database=,--repo=}'[the name of a pacman repository]:repository: _aur_repositories --all'
+        '--dbext=[the file extension of the pacman database]:extension: '
+        '--delim=[the delimiter for expanding arrays with --format]:delimiter: '
+        '(-m --missing)'{-m,--missing}'[do not require paths to exist]'
+        '(-s --search)'{-s,--search=}'[limit results to matches of a regular expression]:regular expression: '
+        '--search-by=[the attribute matched on with --search]:attr: __aur_list_attributes'
+        '*'{-i,--ignore=}'[ignore (comma separated) packages]:package: '
+        '--ignore-by=[the attribute matched on with --ignore]:attr: __aur_list_attributes'
         '(-q --quiet)'{-q,--quiet}'[only print package names]'
         '(-r --root)'{-r,--root=}'[the path to the root of a local repository]:path: _files -/'
         '(-S --sync)'{-S,--sync}'[query repositories in DBPATH/sync]'
@@ -264,6 +316,30 @@ _aur-repo-filter() {
     _arguments -s $args
 }
 
+_aur-repo-parse() {
+    local -a args
+
+    args=(
+        + '(mode)'
+        {-F,--attr=,--field=}'[list the attribute ATTR]:attr: __aur_list_attributes'
+        {-J,--json}'[output repository contents as JSON]'
+        '--jsonl[output repository contents as JSON Lines]'
+        {-l,--list}'[list package names and versions]'
+        '--list-attr[list valid attributes]'
+        {-t,--table}'[list packages and their dependencies]'
+
+        + options
+        '*'{-p,--path=}'[the path to a pacman database]:path: _files'
+        '(-d --delim)'{-d,--delim=}'[the delimiter for --list and --table]:delimiter: '
+        '(-q --quiet)'{-q,--quiet}'[only print package names with --list]'
+        '(-s --search)'{-s,--search=}'[limit results to matches of a regular expression]:regular expression: '
+        '--search-by=[the attribute matched on with --search]:attr: __aur_list_attributes'
+        '*'{-i,--ignore=}'[ignore (comma separated) packages]:package: '
+        '--ignore-by=[the attribute matched on with --ignore]:attr: __aur_list_attributes'
+    )
+    _arguments -s $args
+}
+
 _aur-search() {
     local -a args
 
@@ -275,16 +351,14 @@ _aur-search() {
         {-s,--search}'[Use the searchby interface (default)]'
 
         + '(format)'
-        # %a (Arch) is a valid AUR field, but only contained in .SRCINFO which
-        # is not retrieved by aur-search. Leave it out.
-        '(-f --format)'{-f,--format=}'[format output according to key]:key:(%b %c %C %d %D %e %g %K %L %m %M %n %o %O %p %P %S %U %v %w)'
         {-q,--short}'[only display package name, version and description]'
         {-v,--verbose}'[display more package information]'
-        '--table[display output in tsv format]'
+        {-J,--json,--raw}'[display results as json]'
 
         + options
         '(-a --any)'{-a,--any}'[show the union of results instead of the intersection]'
-        '(-r --json)'{-r,--json}'[display results as json]'
+        '(-r --reverse)'{-r,--reverse}'[reverse the order of results]'
+        '--color=[use colors in the output]:when:(auto always never)'
         '(-k --key)'{-k,--key=}'[sort results via key]:key:(Name Version NumVotes Description PackageBase URL Popularity OutOfDate Maintainer FirstSubmitted LastModified)'
 
         + '(search_by)'
@@ -295,6 +369,13 @@ _aur-search() {
         '--makedepends[search for packages with keywords in makedepends]'
         '--optdepends[search for packages with keywords in optdepends]'
         '--checkdepends[search for packages with keywords in checkdepends]'
+        '--provides[search for packages with keywords in provides]'
+        '--conflicts[search for packages with keywords in conflicts]'
+        '--replaces[search for packages with keywords in replaces]'
+        '--keywords[search for packages with keywords in keywords]'
+        '--groups[search for packages with keywords in groups]'
+        '--submitter[search by package submitter]'
+        '--comaintainers[search by package co-maintainers]'
 
         + positional
     )
@@ -311,7 +392,11 @@ _aur-srcver() {
     local -a args
 
     args=(
-        '--buildscript[read the package script instead of the PKGBUILD]:: _files'
+        '(-a --arg-file)'{-a,--arg-file=}'[read source directories from FILE]:file: _files'
+        '(-z --null)'{-z,--null}'[assume that input is delimited by null bytes instead of newlines]'
+        '--buildscript=[read the package script instead of the PKGBUILD]:file: _files'
+        '*'{--margs=,--makepkg-args=}'[additional (comma separated) makepkg arguments]:arguments:_sequence __aur_complete_for
+     makepkg'
         {-j,--jobs=}'[set the amount of makepkg processes run in parallel]:number of jobs: '
         '--no-prepare[do not run the prepare() function in the PKGBUILD]'
         '*:pkgbase: _aur_packages --pkgbase'
@@ -326,13 +411,22 @@ _aur-sync() {
     args=(
         # Note! Many flags are shared with aur-build and defined in a common $_aur_build_sync_args
         
+        '(-K --auto-key-retrieve)'{-K,--auto-key-retrieve}'[import the PGP keys in validpgpkeys]'
+        '--columns[print target packages and their paths in columns, implies --no-build]'
+        '*--exclude=[do not include FILE in the diff output]:file: '
+        '--prefix[prepend package names in the diff output]'
+        '--save=[write the results of --no-build or --columns to FILE]:file: _files'
+        '(-k --keep-going)'{-k,--keep-going=}'[keep going until NUM packages fail to build]:number of packages: '
+        '(--rebase --reset)--ff[merge new commits with git-merge --ff]'
+        '(--ff --reset)--rebase[merge new commits with git-rebase]'
+        '(--ff --rebase)--reset[discard local changes and commits with git-reset]'
         '--continue[do not download package files]'
         '--format=[generate diffs with git-diff or git-log]:format:((diff\:use\ git-diff log\:use\ git-log))'
         '--ignore-file=[ignore package upgrades listed in FILE]:file: _files'
         '--no-check[do not handle checkdepends]'
         '--no-graph[do not verify the AUR dependency graph with aur-graph]'
         '--no-view[do not present build files for inspection]'
-        '--pkgver[run makepkg -od --noprepare before the build process]'
+        '--pkgver[run makepkg -od before the build process]'
         '(--no-provides)--provides-from=:directories: _dir_list -s, -S'
         '(--provides-from)--no-provides[do not take virtual dependencies (provides) in pacman sync repositories into account to resolve package dependencies]'
         '(-o --no-build)'{-o,--no-build}'[print target packages and their paths instead of building them]'
@@ -373,6 +467,9 @@ _aur-view() {
         '--format=[generate diffs with git-diff or git-log]:format:((diff\:use\ git-diff log\:use\ git-log))'
         '(-a --arg-file)'{-a,--arg-file}'[a textfile describing git repositories relative to the current directory]: file: _files'
         '--revision=[the revision used for comparing changes (defaults to HEAD)]:revision: '
+        '*--exclude=[do not include FILE in the diff output]:file: '
+        '--prefix[prepend repository names to paths in the diff output]'
+        '--confirm[ask for confirmation after the file manager has exited]'
         '--no-patch[suppress patch output, only showing a summary]'
         '(-a --arg-file)*:repositories: _files -/'
     )

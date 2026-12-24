@@ -37,6 +37,7 @@ args_csv() {
 
 select_pkgspec() {
     awk -F'/' -v needle="$1" '{
+        sub(/[[:space:]]*#.*/, "")  # comments
         if (NF == 2 && $1 == needle) {
             print $2
         }
@@ -279,19 +280,18 @@ if [[ -v stdout_file ]]; then
     stdout_file=$(realpath -- "$stdout_file")
 fi
 
-# Retrieve path to local repo (#448, #700, #1135)
+# Retrieve path to local repo (#448, #700, #1135, #1151)
+if ! aur build "${build_args[@]}" "${build_repo_args[@]}" --status >"$tmp"/build_status; then
+    printf >&2 '%s: error: failed to read build configuration\n' "$argv0"
+    exit 1
+fi
+
 { IFS=: read -r _ db_name
   IFS=: read -r _ db_root
   IFS=: read -r _ db_path
   IFS=: read -r _ _
   IFS=: read -r _ _
-} < <(aur build "${build_args[@]}" "${build_repo_args[@]}" --status)
-
-# Print an error if `build --status` fails (#1151)
-if ! wait "$!"; then
-    printf >&2 '%s: error: failed to read build configuration\n' "$argv0"
-    exit 1
-fi
+} <"$tmp"/build_status
 
 msg >&2 'Using [%s] repository' "$db_name"
 
@@ -518,7 +518,7 @@ elif (( AUR_SYNC_USE_NINJA )); then
         NINJA_STATUS='[%s/%t] ' ninja -nC /var/empty -f "$ninja_dir"/build.ninja | \
             # [\w@\.\-\+]: valid characters for pkgname
             # alternative: [^\s]+ from rule `env -C ... > pkgbase.stamp`
-            pcregrep -o1 -o3 '(\[\d+/\d+\] )(.+?)([\w@\.\-\+]+)(\.stamp)' | while read -r status pkg
+            pcre2grep -o1 -o3 '(\[\d+/\d+\] )(.+?)([\w@\.\-\+]+)(\.stamp)' | while read -r status pkg
         do
             if [[ -f $ninja_dir/$pkg.stamp ]]; then
                 printf "${BOLD}${BLUE}%s${ALL_OFF} %s\t${BOLD}${GREEN}[OK]${ALL_OFF}\n" "$status" "$pkg"

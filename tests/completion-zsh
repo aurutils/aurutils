@@ -1,0 +1,32 @@
+#!/bin/bash
+# Compare the long options in completions/zsh/_aur with those of each program.
+# Hidden options (AUR_DEBUG) may be missing from the completion.
+cd "${BASH_SOURCE[0]%/*}"/.. || exit 2
+export AUR_ASROOT=1 PERL5LIB=perl
+
+# shellcheck disable=SC1091
+source completions/command_opts.sh  # have_optdump
+zsh_comp=completions/zsh/_aur
+ret=0
+
+for cmd in "${have_optdump[@]}"; do
+    aurcmd=$(find lib -name "aur-$cmd")
+    offered=$(sed -n "/^_aur-$cmd()/,/^}/p" "$zsh_comp")
+    if [[ $offered == *'$_aur_build_sync_args'* ]]; then
+        offered+=$(sed -n '/^_aur_build_sync_args=/,/^)/p' "$zsh_comp")
+    fi
+    # --option[description], --option=, {-o,--option}
+    offered=$(grep -oE -e '--[a-z-]+[=,}[]' <<<"$offered" | tr -d '=,}[' | sort -u)
+    known=$(AUR_DEBUG=1 "$aurcmd" --dump-options 2>/dev/null | grep -oE -e '^--[a-z-]+' | sort)
+    public=$(env -u AUR_DEBUG "$aurcmd" --dump-options | grep -oE -e '^--[a-z-]+' | sort)
+
+    unknown=$(comm -13 <(echo "$known") <(echo "$offered"))
+    missing=$(comm -23 <(echo "$public") <(echo "$offered"))
+    if [[ $unknown || $missing ]]; then
+        printf >&2 'aur-%s: zsh completion: unknown: %s, missing: %s\n' \
+            "$cmd" "${unknown//$'\n'/ }" "${missing//$'\n'/ }"
+        ret=1
+    fi
+done
+
+exit $ret

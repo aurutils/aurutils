@@ -85,7 +85,7 @@ while true; do
         --reset)
             sync=reset ;;
         --results)
-            shift; results_file=$(realpath -- "$1") ;;
+            shift; results_file=$(realpath -- "$1") || exit 1 ;;
         # Git options
         --ff)
             merge_args+=(--ff) ;;

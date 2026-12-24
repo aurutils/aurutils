@@ -1,0 +1,49 @@
+#!/bin/bash
+# Check which path aur-repo selects for a repository with several servers.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+tmp=$(realpath "$tmp") || exit
+unset AUR_REPO AUR_DBROOT AUR_DBEXT
+
+mkdir "$tmp"/custom "$tmp"/other
+touch "$tmp"/custom/custom.db "$tmp"/other/custom.db
+
+# expect <code> <output> <option>...: run aur-repo, compare status and output
+ret=0
+expect() {
+    local code=$1 output=$2 err=0 res
+    shift 2
+    res=$(aur repo -c "$tmp"/pacman.conf "$@" 2>"$tmp"/stderr) || err=$?
+
+    if [[ $err != "$code" || $res != "$output" ]]; then
+        printf >&2 '%s: %s: exit %d, expected %d\n' "${BASH_SOURCE[0]}" "$*" "$err" "$code"
+        printf >&2 'output: %s\n' "$res"
+        cat >&2 "$tmp"/stderr
+        ret=1
+    fi
+}
+
+# The first file:// server is used, with or without -d, and for --list-path
+cat >"$tmp"/pacman.conf <<EOF_CONF
+[options]
+[remote]
+Server = https://localhost/1
+Server = https://localhost/2
+[custom]
+Server = https://localhost/custom
+Server = file://$tmp/custom
+Server = file://$tmp/other
+EOF_CONF
+status="repo:custom
+root:$tmp/custom
+path:$tmp/custom/custom.db"
+
+expect 0 "$status" --status
+expect 0 "$status" --status -d custom
+expect 0 "$tmp"/custom/custom.db --list-path
+expect 0 "$tmp"/other/custom.db --path -d custom --root "$tmp"/other
+expect 66 '' --status -d remote
+
+exit $ret
+
+# vim: set et sw=4 sts=4 ft=sh:
