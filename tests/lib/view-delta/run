@@ -2,8 +2,9 @@
 # Check that examples/view-delta shows every file of a new package, except
 # .SRCINFO and .gitignore.
 #
-# python3.11 was inspected before and has a diff, python3 is new. delta is
-# replaced by cat, and bat by a command which prints its arguments.
+# python3.11 was inspected before and has a diff, python3 and python3.log are
+# new: the directory python3.log is not the diff of python3. delta is replaced
+# by cat, and bat by a command which prints its arguments.
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
 view_delta=$PWD/../../../examples/view-delta
 
@@ -23,7 +24,7 @@ chmod +x "$tmp"/bin/bat
 delta() { cat; }
 export -f delta
 
-for pkg in python3 python3.11; do
+for pkg in python3 python3.11 python3.log; do
     git init -q -b master "$tmp/$pkg" || exit
     touch "$tmp/$pkg"/PKGBUILD "$tmp/$pkg"/.SRCINFO "$tmp/$pkg"/.gitignore
     ln -s "$tmp/$pkg" "$tmp"/view || exit
@@ -35,7 +36,7 @@ printf 'changes to python3.11\n' >"$tmp"/view/python3.11.diff
 files=(PKGBUILD -s --help x.SRCINFO.install fix.gitignore.patch)
 (cd "$tmp"/python3 && touch -- "${files[@]}" && ln -s .SRCINFO python3.install) || exit
 
-for pkg in python3 python3.11; do
+for pkg in python3 python3.11 python3.log; do
     git -C "$tmp/$pkg" add -A || exit
 done
 

@@ -1,19 +1,22 @@
 #!/bin/bash
 [[ -v AUR_DEBUG ]] && set -o xtrace
 set -o errexit
-shopt -s extglob
 
 # Helper function to take complements of pkgbase arrays
 filter_packages() { grep -Fxvf <(printf '%s\n' "$@") -; }
 
 # Directory with diffs and PKGBUILD subdirs
 cd "${1:-/dev/null}"
-diffs=(@(*.diff|*.log))
+diffs=()
+for f in *.diff *.log; do
+    # Packages can have such a name as well
+    [[ -f $f ]] && diffs+=("$f")
+done
 pkgbases=(*/)
 pkgbases=("${pkgbases[@]%/}")
 
 # Show diffs in 2 panes
-if [[ -f ${diffs[0]} ]]; then
+if (( ${#diffs[@]} )); then
     cat "${diffs[@]}" | delta --diff-so-fancy --paging=always --line-numbers --navigate
 
     # Remove diffs from remaining targets (new or unchanged dirs)
