@@ -502,6 +502,13 @@ while IFS= read "${read_args[@]}" -ru "$fd" path || [[ $path ]]; do
             mv -f -- "${siglist[@]}" "${pkglist[@]}" "$db_root"
         fi
 
+        # Built without signing: remove signatures of the previous build
+        if (( ! ${#siglist[@]} )); then
+            for dir in "$db_root" ${db_pool+"$db_pool"}; do
+                env -C "$dir" rm -f -- "${pkglist[@]/%/.sig}"
+            done
+        fi
+
         if [[ -v results_file ]]; then
             printf 'build:file://%s\n' "${pkglist[@]/#/$db_root/}" | tee -a "$results_file" >/dev/null
         fi

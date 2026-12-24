@@ -87,6 +87,17 @@ mkdir -m 700 gpg
 export GNUPGHOME=$tmp/gpg
 gpg --batch --quiet --passphrase '' --quick-generate-key test >log 2>&1 || fail 'gpg failed'
 
+# A signature is removed if the package is built again without one
+for pool in '' pool; do
+    reset
+    build --margs --sign ${pool:+--pool="$pool"} -a queue.a || fail 'signed build'
+    [[ -f root/a-1-1-any.pkg.tar.gz.sig ]] || fail 'signature does not exist'
+    build --force ${pool:+--pool="$pool"} -a queue.a || fail 'unsigned build'
+
+    sigs=$(find root pool -name '*.sig') || fail 'find failed'
+    [[ ! $sigs ]] || fail "signature of the previous package: $sigs"
+done
+
 # --sign: a link created by the PKGBUILD is replaced
 pkgbuild link any "prepare() { ln -s '$tmp'/target \"\$PKGDEST\"/link-1-1-any.pkg.tar.gz.sig; }"
 reset
