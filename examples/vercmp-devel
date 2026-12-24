@@ -28,4 +28,8 @@ aur repo --format '%b\t%v\n' "$@" | sort -u | tee "$tmp"/db | filter_vcs - >"$tm
 # Update `epoch:pkgver-pkgrel` for each target with `aur-srcver`.
 # This runs `makepkg`, cloning upstream to the latest revision. The
 # output is then compared with the contents of the local repository.
-aur vercmp -p <(xargs -ra "$tmp"/vcs aur srcver) <"$tmp"/db
+# If makepkg fails for a package, the exit status is 1.
+ret=0
+xargs -ra "$tmp"/vcs aur srcver >"$tmp"/srcver || ret=1
+aur vercmp -p "$tmp"/srcver <"$tmp"/db
+exit $ret

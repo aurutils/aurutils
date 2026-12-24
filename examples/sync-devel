@@ -40,9 +40,14 @@ while IFS=: read -r mode rev_old rev path; do
 
     case $mode in
 	clone|merge|fetch|rebase|reset)
-	    [[ $rev != "0" ]] && targets+=("$name") ;;
+	    git -C "$path" rev-parse --verify --quiet HEAD >/dev/null && targets+=("$name") ;;
     esac
 done <"$tmp"/fetch_results
+
+if (( ! ${#targets[@]} )); then
+    printf >&2 '%s: all packages up-to-date\n' "$argv0"
+    exit
+fi
 
 # Inspect new AUR (downstream) commits with aur-view(1). This is done
 # before running aur-srcver, which runs makepkg and sources the
@@ -52,13 +57,18 @@ aur view "${targets[@]}"
 # Update `epoch:pkgver-pkgrel` for each target with `aur-srcver`.
 # This runs `makepkg`, cloning upstream to the latest revision. The
 # output is then compared with the contents of the local repository.
-cat "$tmp"/db | aur vercmp -p <(aur srcver "${targets[@]}") | \
-    awk '{print $1}' >"$tmp"/ood
+# If makepkg fails for a package, the others are built, and the exit status
+# is 1.
+ret=0
+aur srcver "${targets[@]}" >"$tmp"/srcver || ret=1
+aur vercmp -p "$tmp"/srcver <"$tmp"/db >"$tmp"/updates
+awk '{print $1}' "$tmp"/updates >"$tmp"/ood
 
 # Build the packages. Arguments are shared between aur-repo and
 # aur-build to specify the local repository.
 if [[ -s $tmp/ood ]]; then
     aur build "$@" -a "$tmp"/ood --syncdeps --rmdeps --noconfirm
-else
+elif (( ! ret )); then
     printf >&2 '%s: all packages up-to-date\n' "$argv0"
 fi
+exit $ret
