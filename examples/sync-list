@@ -76,8 +76,4 @@ trap 'rm -rf "$tmp" "$var_tmp"' EXIT # comment this if inspecting the contents
   rsync -avh "$var_tmp"/ "$db_root"/ --delete \
         --copy-links --exclude={"$db_name".db,"$db_name".files} --dry-run
 
-  # 9. Save list with new dependency tree
-  cp -v "$list" "$list".old
-  aur repo-parse -p "$db_path" --list | cut -f1 >"$list"
-
 ) 200> /tmp/lockfile
