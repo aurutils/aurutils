@@ -9,7 +9,11 @@ fi
 set -o errexit
 argv0=chroot
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 022  # pacstrap creates directories with the umask of the user
 machine=$(uname -m)
+
+# default to devtools; 0 uses systemd-nspawn and pacstrap directly
+AUR_CHROOT_DEVTOOLS=${AUR_CHROOT_DEVTOOLS:-1}
 
 # default arguments
 directory=/var/lib/aurbuild/$machine
@@ -42,6 +46,45 @@ EOF
     printf '%s\n' "${@@Q}" | pr -to 8 >&2
 }
 
+# Builds share the container in standalone mode. systemd-nspawn also locks it,
+# but fails instead of waiting for an update or a running build.
+lock_container() {
+    [[ -v lock_fd ]] || exec {lock_fd}<"$directory"
+
+    if ! flock -n "$1" "$lock_fd"; then
+        printf >&2 '%s: waiting for other processes using %s\n' "$argv0" "$directory"
+        flock "$1" "$lock_fd"
+    fi
+}
+
+# Commands run inside the container (standalone mode)
+container_create() {
+    # pacman (and pacstrap) exit with 0 when interrupted
+    grep -q 'transaction completed' /var/log/pacman.log
+
+    # as in mkarchroot
+    printf '%s.UTF-8 UTF-8\n' en_US de_DE >/etc/locale.gen
+    printf 'LANG=C.UTF-8\n' >/etc/locale.conf
+    locale-gen
+    echo v6 >/.arch-chroot
+}
+
+container_build() {
+    # changes are discarded, including configuration and the build user
+    cp -RT --no-preserve=mode /run/aur-chroot /etc
+    pacman -Syuu --noconfirm >&2
+
+    groupadd -o -g "$2" builduser
+    useradd -o -u "$1" -g "$2" -d /build builduser
+    install -d -m 700 -o builduser -g builduser /build /build/.gnupg
+    install -m 600 -o builduser -g builduser /etc/pubring.gpg /build/.gnupg
+    echo 'builduser ALL = NOPASSWD: /usr/bin/pacman' >/etc/sudoers.d/builduser
+    shift 2
+
+    # keeps the environment, except HOME, USER and LOGNAME
+    runuser -u builduser -- "$@"
+}
+
 usage() {
     printf >&2 'usage: %s [-BU] [--create] [-CDM path] [package...]\n' "$argv0"
     exit 1
@@ -60,7 +103,7 @@ else
     usage
 fi
 
-unset bindmounts_ro bindmounts_rw makepkg_conf pacman_conf suffix
+unset bindmounts_ro bindmounts_rw build_user lock_fd makepkg_conf pacman_conf suffix
 while true; do
     case "$1" in
         -x|--suffix)
@@ -102,7 +145,7 @@ while true; do
         -T|--temp)
             makechrootpkg_args+=(-T) ;;
         --user)
-            shift; makechrootpkg_args+=(-U "$1") ;;
+            shift; build_user=$1 ;;
         # XXX: cannot take arguments that contain commas (e.g. for file paths)
         --makechrootpkg-args|--cargs)
             shift; IFS=, read -a arg -r <<< "$1"
@@ -116,6 +159,11 @@ while true; do
     esac
     shift
 done
+
+if (( ! AUR_CHROOT_DEVTOOLS )) && (( ${#makechrootpkg_args[@]} > 1 )); then
+    printf >&2 '%s: makechrootpkg options require devtools: %s\n' "$argv0" "${makechrootpkg_args[*]:1}"
+    exit 1
+fi
 
 # XXX: default paths can be set through the Makefile (`aur-chroot.in`)
 etcdir=/etc/aurutils shrdir=/usr/share/devtools
@@ -139,6 +187,11 @@ else
 
     default_makepkg_paths=("$etcdir/makepkg-$machine.conf"
                            "$shrdir/makepkg.conf.d/$machine.conf")
+fi
+
+# makepkg.conf files for containers are part of devtools
+if (( ! AUR_CHROOT_DEVTOOLS )); then
+    default_makepkg_paths+=(/etc/makepkg.conf)
 fi
 
 # Change the default /usr/share/devtools/pacman-extra.conf in aur-chroot to
@@ -202,10 +255,12 @@ esac
 # pacman's downloads, and the others read-only.
 # pacman-conf prints every CacheDir ([options]) before the first Server.
 declare -A seen
+cache_dirs=()
 while read -r key _ value; do
     case $key=$value in
         CacheDir=*)
-            seen[${value%/}/]=1 ;;
+            seen[${value%/}/]=1
+            cache_dirs+=("$value") ;;
         Server=file://*)
             value=${value#file://}
             if [[ ! ${seen[${value%/}/]} ]]; then
@@ -215,6 +270,30 @@ while read -r key _ value; do
     esac
 done < <(pacman-conf --config "$pacman_conf")
 wait "$!"
+
+if (( ! AUR_CHROOT_DEVTOOLS )); then
+    tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXXX") || exit
+    trap 'rm -rf -- "$tmp"' EXIT
+
+    # Configuration for the container. pacman-conf resolves Include directives,
+    # such as the mirrorlist.
+    pacman-conf --config "$pacman_conf" >"$tmp"/pacman.conf
+    cp "$makepkg_conf" "$tmp"/makepkg.conf
+    if [[ -d $makepkg_conf.d ]]; then
+        cp -RL "$makepkg_conf.d" "$tmp"/makepkg.conf.d
+    fi
+
+    # As in arch-nspawn, only the first CacheDir is writable. The host keyring
+    # is used with a temporary overlay.
+    bindmounts_rw+=("${cache_dirs[0]}")
+    bindmounts_ro+=("${cache_dirs[@]:1}")
+    nspawn_args=(-D "$directory"/root --machine="aur-chroot-$$"
+                 --quiet --register=no --as-pid2 --console=autopipe --timezone=off
+                 --setenv=PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
+                 --bind-ro="$tmp":/run/aur-chroot
+                 --overlay=/etc/pacman.d/gnupg::/etc/pacman.d/gnupg
+                 "${bindmounts_ro[@]/#/--bind-ro=}" "${bindmounts_rw[@]/#/--bind=}")
+fi
 
 # create new container, required for update/build steps
 if (( create )); then
@@ -238,7 +317,21 @@ if (( create )); then
         $AUR_PACMAN_AUTH install -d "$directory" -m 755 -v
     fi
 
-    if [[ ! -d $directory/root ]]; then
+    if (( ! AUR_CHROOT_DEVTOOLS )); then
+        lock_container -x
+
+        if [[ ! -d $directory/root ]]; then
+            # shellcheck disable=SC2086
+            $AUR_PACMAN_AUTH install -d "$directory"/root -m 755
+            # LogFile in pacman.conf is a path on the host
+            # shellcheck disable=SC2086
+            $AUR_PACMAN_AUTH unshare --mount pacstrap -Mc -C "$pacman_conf" "$directory"/root \
+                 "${base_packages[@]}" --logfile "$directory"/root/var/log/pacman.log
+            # shellcheck disable=SC2086
+            $AUR_PACMAN_AUTH systemd-nspawn "${nspawn_args[@]}" \
+                 bash -c "$(declare -f container_create); set -e; container_create"
+        fi
+    elif [[ ! -d $directory/root ]]; then
         # shellcheck disable=SC2086
         $AUR_PACMAN_AUTH mkarchroot -C "$pacman_conf" -M "$makepkg_conf" "$directory"/root "${base_packages[@]}"
     fi
@@ -252,7 +345,30 @@ if [[ ! -d $directory/root ]]; then
     exit 20
 fi
 
-if (( update )); then
+if (( create || update || build )) && (( ! AUR_CHROOT_DEVTOOLS )); then
+    if (( update )); then
+        lock_container -x
+    else
+        lock_container -s
+    fi
+
+    # written when --create is complete
+    if [[ ! -f $directory/root/.arch-chroot ]]; then
+        printf >&2 '%s: %q is incomplete\n' "$argv0" "$directory"/root
+        printf >&2 '%s: remove it and run aur chroot --create\n' "$argv0"
+        exit 20
+    fi
+
+    # systemd-nspawn does not remove temporary directories on SIGHUP
+    trap '' HUP
+fi
+
+if (( update )) && (( ! AUR_CHROOT_DEVTOOLS )); then
+    # shellcheck disable=SC2086
+    $AUR_PACMAN_AUTH systemd-nspawn "${nspawn_args[@]}" \
+         pacman --config /run/aur-chroot/pacman.conf -Syu --noconfirm "$@"
+
+elif (( update )); then
     # locking is done by systemd-nspawn
     # shellcheck disable=SC2086
     $AUR_PACMAN_AUTH arch-nspawn -C "$pacman_conf" -M "$makepkg_conf" "$directory"/root \
@@ -266,11 +382,46 @@ if (( print_path )); then
     exit $?
 fi
 
-if (( build )); then
+if (( build )) && (( ! AUR_CHROOT_DEVTOOLS )); then
+    lock_container -s  # allow other builds after --update
+
+    uid=$(id -u ${build_user+"$build_user"})
+    gid=$(id -g ${build_user+"$build_user"})
+
+    # public keys to verify sources (validpgpkeys)
+    # shellcheck disable=SC2086
+    ${build_user+$AUR_PACMAN_AUTH "${auth_args[@]}" runuser -u "$build_user" --} \
+        gpg --batch --quiet --no-armor --export >"$tmp"/pubring.gpg || true
+
+    # same paths as on the host, as printed by makepkg --packagelist
+    for var in PWD PKGDEST SRCDEST SRCPKGDEST LOGDEST; do
+        dest=$(realpath -s -- "${!var:-$PWD}")
+        nspawn_args+=(--setenv="$var=$dest" --bind="${dest//:/\\:}")
+    done
+
+    # an empty PACKAGER takes precedence over makepkg.conf
+    for var in MAKEFLAGS PACKAGER; do
+        if [[ -v $var ]]; then
+            nspawn_args+=(--setenv="$var=${!var}")
+        fi
+    done
+
+    # Changes are written to a temporary directory in /var/tmp and discarded.
+    # XXX: systemd-nspawn(1) says that --overlay can not replace /, but this is
+    # supported (systemd#3847). By default, resolv.conf is then a read-only
+    # mount, and the filesystem package can not be upgraded.
+    # shellcheck disable=SC2086
+    $AUR_PACMAN_AUTH systemd-nspawn "${nspawn_args[@]}" --overlay=+/::/ --resolv-conf=copy-host \
+         --setenv=BUILDDIR=/build --setenv=TMPDIR=/build \
+         --chdir="$PWD" \
+         bash -lc "$(declare -f container_build); set -e; container_build \"\$@\"" bash "$uid" "$gid" \
+         makepkg --syncdeps --noconfirm --log "${makepkg_args[@]}"
+
+elif (( build )); then
     # use makechrootpkg -c as default build command (sync /root container)
     # arguments after -- are used as makechrootpkg arguments
     # shellcheck disable=SC2086
-    $AUR_PACMAN_AUTH "${auth_args[@]}" makechrootpkg -r "$directory" \
+    $AUR_PACMAN_AUTH "${auth_args[@]}" makechrootpkg -r "$directory" ${build_user+-U "$build_user"} \
          "${bindmounts_ro[@]/#/-D}" "${bindmounts_rw[@]/#/-d}" \
          "${makechrootpkg_args[@]}" -- "${makepkg_args[@]}"
 fi >&2
