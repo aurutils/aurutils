@@ -5,7 +5,7 @@ if (( EUID == 0 )); then
 fi
 
 tmp=$(mktemp -d) || exit
-trap 'rm -rf -- "$tmp"' EXIT
+trap 'gpgconf --homedir "$tmp"/gpg --kill all; rm -rf -- "$tmp"' EXIT
 cd "$tmp" || exit
 
 unset AUR_REPO AUR_DBROOT AUR_DBEXT AUR_BUILD_PKGLIST AUR_MAKEPKG AUR_MAKEPKG_GNUPGHOME
@@ -81,6 +81,21 @@ expect_entry a-1-1-any.pkg.tar.gz
 ln root/custom.db.tar.gz db.previous
 build --new -a queue.a || fail '--new'
 [[ root/custom.db.tar.gz -ef db.previous ]] || fail '--new: existing entry was replaced'
+
+# A signature is removed if the package is built again without one
+mkdir -m 700 gpg
+export GNUPGHOME=$tmp/gpg
+gpg --batch --quiet --passphrase '' --quick-generate-key test >log 2>&1 || fail 'gpg failed'
+
+for pool in '' pool; do
+    reset
+    build --margs --sign ${pool:+--pool="$pool"} -a queue.a || fail 'signed build'
+    [[ -f root/a-1-1-any.pkg.tar.gz.sig ]] || fail 'signature does not exist'
+    build --force ${pool:+--pool="$pool"} -a queue.a || fail 'unsigned build'
+
+    sigs=$(find root pool -name '*.sig') || fail 'find failed'
+    [[ ! $sigs ]] || fail "signature of the previous package: $sigs"
+done
 
 # Directories without write access: exit before building
 for dir in root pool; do
