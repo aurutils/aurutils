@@ -34,7 +34,9 @@ or
 .BR makedepends .
 For a split package, only global dependencies corresponding to
 .B pkgbase
-are printed. Defaults to
+are printed, and
+.B depends
+of a package function as described in NOTES. Defaults to
 .BR 1 .
 .
 .TP
@@ -72,6 +74,11 @@ If none matches,
 .B aur\-graph
 exits with status 1. If the input has no package of that name, a warning
 is printed instead: another repository may fulfill the dependency.
+.PP
+.B depends
+which are set in a package function are not needed to build the package,
+but to install it. They are printed as dependencies of the packages
+which depend on it.
 .
 .SH EXAMPLES
 .B aur\-graph
