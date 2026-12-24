@@ -49,7 +49,10 @@ git_ls_remote_ttl() {
 }
 
 exec {fd}< "$AUR_ROOT"
-{ flock --wait 5 "$fd" || exit 1
+{ if ! flock --nonblock "$fd"; then
+      printf >&2 'fetch: %s is currently in use, please wait...\n' "$AUR_ROOT"
+      flock "$fd" || exit 1
+  fi
   cd -- "$AUR_ROOT"
 
   # Shallow clone. --git-dir prints `.` for a bare repository in the current
@@ -129,6 +132,8 @@ done
 # The lock is only released here, because we do not want an instance to modify
 # AUR_ROOT while local git-clones are still underway. Additionally, local clones
 # use cp(1) and are thus a cheap operation. See --local in git-clone(1).
+# git-maintenance runs in the background, and has the file open as well.
+flock -u "$fd"
 exec {fd}<&-
 
 if (( ${#results[@]} )); then
