@@ -63,13 +63,6 @@ usage() {
     exit 1
 }
 
-# mollyguard for makepkg
-if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
-    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
-    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
-    exit 1
-fi
-
 ## option parsing
 opt_short='a:d:D:U:AcCfnrsvzLNRST'
 opt_long=('arg-file:' 'chroot' 'database:' 'force' 'root:' 'sign' 'gpg-sign'
@@ -201,6 +194,13 @@ while true; do
     esac
     shift
 done
+
+# mollyguard for makepkg (--dump-options is allowed)
+if (( UID == 0 )) && [[ ! -v AUR_ASROOT ]]; then
+    printf >&2 'warning: aur-%s is not meant to be run as root.\n' "$argv0"
+    printf >&2 'warning: To proceed anyway, set the %s variable.\n' 'AUR_ASROOT'
+    exit 1
+fi
 
 # Assign environment variables
 db_ext=${db_ext:-$AUR_DBEXT} db_name=${db_name:-$AUR_REPO} db_root=${db_root:-$AUR_DBROOT}
