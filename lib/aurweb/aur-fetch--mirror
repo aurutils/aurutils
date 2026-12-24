@@ -42,7 +42,9 @@ git_ls_remote_ttl() {
     printf -v now '%(%s)T' -1
 
     if ! cachetime=$(stat -c %Y "$1" 2>/dev/null) || (( now > (cachetime + ttl) )); then
-        git ls-remote origin 'refs/heads/*' | awk -F/ '{print $3}' >"$1"
+        # Keep the previous list if the mirror is not available
+        git ls-remote origin 'refs/heads/*' >"$1".refs || exit
+        cut -d/ -f3 "$1".refs >"$1"
     fi
 }
 

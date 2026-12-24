@@ -66,3 +66,21 @@ AUR_FETCH_USE_MIRROR=1 aur fetch --merge --results "$tmp"/results foo bar >/dev/
 [[ $(subject foo) == 'foo mirror' ]]
 [[ $(subject bar) == 'bar 1' ]]
 grep -q "^clone:.*:$(git -C "$tmp"/src rev-parse bar):file://$PWD/bar\$" "$tmp"/results
+
+# The mirror is not available, and the list of its packages (remote-pkgbase)
+# has to be updated: aur-fetch exits with an error, and the list is kept.
+commit_foo 'foo new'
+cp "$AUR_ROOT"/remote-pkgbase "$tmp"/previous-list
+touch -d '1 hour ago' "$AUR_ROOT"/remote-pkgbase # older than AUR_MIRROR_TTL
+mv "$tmp"/mirror.git "$tmp"/unavailable.git
+
+err=0
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo >/dev/null 2>&1 || err=$?
+(( err != 0 ))
+cmp "$AUR_ROOT"/remote-pkgbase "$tmp"/previous-list
+
+# The mirror is available again: the new commit is retrieved. With an empty
+# list, foo would be skipped, and aur-fetch print "already up to date".
+mv "$tmp"/unavailable.git "$tmp"/mirror.git
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo >/dev/null 2>&1
+[[ $(subject foo) == 'foo new' ]]
