@@ -40,6 +40,10 @@ expect 0 $'foo\nfoo-git\nbar' --ttl=0
 rm -r "$tmp"/server
 expect 0 $'foo\nfoo-git\nbar' --ttl=-1
 
+# patterns which start with a hyphen
+expect 0 foo-git --ttl=-1 -- '-git$'
+expect 0 foo-git --ttl=-1 -F -- -git
+
 exit $ret
 
 # vim: set et sw=4 sts=4 ft=sh:

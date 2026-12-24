@@ -148,9 +148,9 @@ case $mode in
     plain)
         cat "$AUR_METADEST/$pkglist" ;;
     fixed)
-        grep -F "$1" "$AUR_METADEST/$pkglist" ;;
+        grep -F -- "$1" "$AUR_METADEST/$pkglist" ;;
     regex)
-        grep -P "$1" "$AUR_METADEST/$pkglist" ;;
+        grep -P -- "$1" "$AUR_METADEST/$pkglist" ;;
     none)
         printf '%s\n' "$AUR_METADEST/$pkglist" ;;
 esac
