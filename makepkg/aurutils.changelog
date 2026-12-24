@@ -1,4 +1,4 @@
-## 23.4 (next)
+## 23.4
 
 * `aur-depends`
   + `AUR_DEPENDS_CALLBACK_MAX`: allow this number of requests (was: one less)
