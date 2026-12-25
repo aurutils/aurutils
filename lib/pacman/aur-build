@@ -228,6 +228,9 @@ if (( UID == 0 )) && [[ -v build_user ]]; then
 
     chmod 0711 -- "$var_tmp_root"
     install -d -m 0700 -o "$build_user" -- "$var_tmp"
+
+    # As with makepkg, do not read the PKGBUILD as root
+    AUR_BUILD_PKGLIST=${AUR_BUILD_PKGLIST:-runuser -u $build_user -- aur build--pkglist}
 fi
 
 if (( chroot )); then
