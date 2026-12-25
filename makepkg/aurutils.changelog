@@ -1,3 +1,66 @@
+## 23.7
+
+* `aur-build`
+  + do not build a package again if its debug package does not exist (#1218)
+  + `--new`: update the entry of a package that is built again
+  + `--pool`: mount the pool with `--chroot`
+  + `--sign`: replace a link with the name of the signature
+  + `--user`: give the user access to the package directory if run as root, and
+    run `aur-build--pkglist` as this user
+
+* `aur-chroot`
+  + `--update`: wait for other processes which use the container
+
+* `aur-fetch`
+  + `AUR_FETCH_USE_MIRROR`: only use the mirror for packages from `AUR_LOCATION`
+  + print control characters in the title of the last commit as `?`
+  + exit with an error until conflicts are resolved (was: `already up to date`)
+  + wait for other processes (was: exit after 5 seconds)
+
+* `aur-graph`
+  + use the first provider with a matching version (was: last provider)
+  + print a warning if no provider matches (was: error)
+  + print `depends` of split packages for packages which depend on them
+
+* `aur-pkglist`
+  + keep the previous list if decompression fails or is interrupted
+
+* `aur-query`, `aur-search`, `aur-depends`
+  + do not hang on a large response with multiple lines
+
+* `aur-repo`
+  + `--format`, `--upgrades`: exit with an error if `aur-repo-parse` fails
+
+* `aur-repo-filter`
+  + exit 1 if `pacsift` fails, or if there is no terminal and `unbuffer` is not
+    installed (was: warning)
+
+* `aur-srcver`
+  + verify checksums before `prepare()` and `pkgver()` are run (previous
+    behavior: `--margs --skipinteg`)
+
+* `aur-sync`
+  + build dependencies which are outdated in the local repository
+  + exit with an error if `aur-repo-filter` fails, or if a `.SRCINFO` is
+    missing
+  + support `.SRCINFO` files without a newline at the end
+  + `--ignore-file`: print a warning if the file can not be read
+  + lock packages from the inspection until the end of the build, and wait for
+    other processes (also with `--no-build`)
+
+* `aur-view`
+  + support directories with a trailing slash
+
+* `examples`
+  + `sync-devel`, `vercmp-devel`: exit 1 if `aur-srcver` fails
+  + `sync-list`: do not overwrite the list
+  + `sync-rebuild`: run `aur-view` before the build (not with `--no-fetch`)
+
+* `tests`
+  + `make test`: run issue tests which do not use the network
+  + add `build-pkglist`, `build-user`, `chroot`, `fetch-update`, `repo-filter`,
+    `sync-build`, `sync-concurrent`, `sync-filter` and `sync-ignore`
+
 ## 23.6
 
 * `aur`
