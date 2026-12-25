@@ -1,29 +1,13 @@
 #!/bin/bash
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
 
-# responses of the AUR. With one request for each package, the number of lines is
-# the number of packages.
-export AUR_QUERY_RPC=file://$PWD/data/rpc AUR_QUERY_RPC_SPLITNO=1
+# responses of the AUR
+export AUR_QUERY_RPC=file://$PWD/data/rpc
 
-# random position of stdin marker
-cnt=$(aur query -t info aurutils aurutils-git - </dev/null | wc -l)
+# names from the command-line and stdin, with one request (line) for each name.
+# perl/t/options.t covers the position and number of stdin markers.
+cnt=$(AUR_QUERY_RPC_SPLITNO=1 aur query -t info aurutils - <<< 'aurutils-git' | wc -l)
 (( cnt == 2 )) || exit
-cnt=$(aur query -t info aurutils - aurutils-git </dev/null | wc -l)
-(( cnt == 2 )) || exit
-cnt=$(aur query -t info - aurutils aurutils-git </dev/null | wc -l)
-(( cnt == 2 )) || exit
-
-# concatenation of stdin and command-line arguments
-cnt=$(aur query -t info aurutils - <<< 'aurutils-git' | wc -l)
-(( cnt == 2 )) || exit
-
-# multiple stdin markers
-cnt=$(aur query -t info - - aurutils </dev/null | wc -l)
-(( cnt == 1 )) || exit
-cnt=$(aur query -t info - aurutils - </dev/null | wc -l)
-(( cnt == 1 )) || exit
-cnt=$(aur query -t info aurutils - - </dev/null | wc -l)
-(( cnt == 1 )) || exit
 
 # type is mandatory
 aur query aurutils
