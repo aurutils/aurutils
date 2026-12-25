@@ -108,7 +108,7 @@ view --format log foo || fail 'aur-view --format log failed'
 shown '-package() { foo; }' ||
     fail '--format log: a merge commit which restores an old revision is not shown'
 
-# Escape characters and backspaces are replaced, also if git prints colors
-printf '\e\bfoo\n' >>"$tmp"/foo/PKGBUILD
+# Control characters except tab are replaced, also if git prints colors
+printf '\e\b\r\tfoo\n' >>"$tmp"/foo/PKGBUILD
 commit foo 'control characters' && git -C "$tmp"/foo config color.ui always || exit
-view foo && shown '+??foo' || fail 'escape characters or backspaces are not replaced'
+view foo && shown $'+???\tfoo' || fail 'control characters are not replaced'

@@ -164,8 +164,8 @@ for pkg in "${packages[@]}"; do
             git --attr-source="$empty_tree" --no-pager "$log_fmt" -O"$orderfile" --stat --text --no-color "${log_args[@]}" "${path_args[@]}" \
                 "$view..$head" -- "${excludes[@]}" > "$tmp/$pkg.$log_fmt"
 
-            # Escape characters and backspaces can hide text in the viewer
-            sed -i 'y/\x1b\x08/??/' "$tmp/$pkg.$log_fmt"
+            # Control characters can hide text in the viewer (escape sequences)
+            sed -i 's/[^[:print:]\t]/?/g' "$tmp/$pkg.$log_fmt"
         fi
 
     elif [[ -f $AUR_VIEW_DB/$pkg ]]; then
@@ -202,7 +202,7 @@ elif type -P vifm >/dev/null; then
     # Avoid directory prefix in printed paths (#452)
     # Replace the same characters in files, but not in the preview of directories
     } | env -C "$tmp" vifm -c 'set vifminfo=' \
-        -c 'fileviewer !{*/,.*/} sed "y/\x1b\x08/??/" %c' -c 'view!' -c '0' -
+        -c 'fileviewer !{*/,.*/} sed "s/[^[:print:]\t]/?/g" %c' -c 'view!' -c '0' -
 
 else
     printf >&2 '%s: no viewer found, please install vifm or set AUR_PAGER\n' "$argv0"

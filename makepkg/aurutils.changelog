@@ -20,9 +20,8 @@
   + stop `makepkg` on Ctrl+C
 
 * `aur-view`
-  + print escape characters and backspaces as `?`, in diffs and in the preview
-    of `vifm`
-  + ignore color settings of `git`
+  + print control characters as `?`, in diffs and in the preview of `vifm`
+  + ignore color settings of `git` (see `aur-view(1)` for colors in `vifm`)
   + `--format log`: compare merge commits with every parent
 
 * `examples`
