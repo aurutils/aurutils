@@ -3,7 +3,41 @@
 * `aur`
   + variables in the user environment take precedence over the environment file
 
-## 23.5 (next)
+* `aur-fetch`
+  + `AUR_FETCH_USE_MIRROR`: do not take branch names as options of `git`
+
+* `aur-format`
+  + do not run file names as a command (`cmd|`)
+
+* `aur-pkglist`
+  + do not print a warning of `curl`
+  + exit if the server sends no data for 60 seconds
+
+* `aur-repo-filter`
+  + do not split names at spaces
+
+* `aur-srcver`
+  + stop `makepkg` on Ctrl+C
+
+* `aur-view`
+  + print escape characters and backspaces as `?`, in diffs and in the preview
+    of `vifm`
+  + ignore color settings of `git`
+  + `--format log`: compare merge commits with every parent
+
+* `examples`
+  + `sync-asroot`: exit on unknown options
+  + `view-delta`: replace escape characters, show long lines and files with a
+    NUL byte, and support packages named `*.log` and `*.diff`
+
+* `man1`
+  + `aur-chroot`: list all `sudoers` rules which are equivalent to root
+
+* `tests`
+  + `make test`: use the built `aur`
+  + add `env`
+
+## 23.5
 
 * `aur-build`
   + do not skip new packages with an unsupported architecture or
