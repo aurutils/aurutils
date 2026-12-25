@@ -1,16 +1,22 @@
 #!/bin/bash
 # Check the dependency graph of aur-depends for packages with provides.
-# AUR requests are answered from a file in data/ by ../../bin/curl:
+# curl reads the response of the AUR from data/<name>/rpc/v5/info:
 #
-# * bitlbee.json: bitlbee, bitlbee-discord-git (depends on bitlbee) and
+# * bitlbee: bitlbee, bitlbee-discord-git (depends on bitlbee) and
 #   bitlbee-libpurple-git (provides bitlbee)
-# * virtual.json: app, which depends on brave-browser>=1.50 (not a
-#   package), and brave-bin, which provides brave-browser=1.60
-# * chain.json: foo-full-git provides foo-full, which provides foo. app
+# * virtual: app, which depends on brave-browser>=1.50 (not a package), and
+#   brave-bin, which provides brave-browser=1.60
+# * chain: foo-full-git provides foo-full, which provides foo. app
 #   depends on foo, app-full on foo-full
+#
+# aurweb only returns the packages in the request, but curl always returns the
+# whole file. These files leave out a package which aur-depends does not request:
+#
+# * bitlbee-discord: bitlbee, without bitlbee-libpurple-git
+# * app, brave-bin: virtual, with only this package
 set -o pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
-export PATH=$PWD/../../bin:$PATH
+data=$PWD/data
 
 # usage: expect <expected output> <command> [argument...]
 expect() {
@@ -50,7 +56,7 @@ libpurple=bitlbee-libpurple-git  # provides bitlbee
 # The order of hashes differs between runs of perl. Use fixed seeds, so that
 # a failure can be reproduced.
 for PERL_HASH_SEED in 1 2 3; do
-    export PERL_HASH_SEED AUR_TEST_FIXTURE=$PWD/data/bitlbee.json
+    export PERL_HASH_SEED AUR_QUERY_RPC=file://$data/bitlbee-discord/rpc
 
     # bitlbee is retrieved as dependency
     expect_graph "$discord" --all <<EOF
@@ -62,6 +68,8 @@ gnutls: bitlbee=Depends
 libotr: bitlbee=MakeDepends
 python: bitlbee=MakeDepends
 EOF
+
+    export AUR_QUERY_RPC=file://$data/bitlbee/rpc
 
     # bitlbee is replaced by its provider, and removed with its dependencies
     expect_graph "$libpurple" "$discord" --all <<EOF
@@ -98,7 +106,7 @@ EOF
 $discord: $discord=Self
 EOF
 
-    export AUR_TEST_FIXTURE=$PWD/data/virtual.json
+    export AUR_QUERY_RPC=file://$data/virtual/rpc
 
     # brave-browser is replaced by its provider
     expect_graph app brave-bin --all --verify <<EOF
@@ -109,18 +117,18 @@ EOF
     expect "brave-bin" table_depends app app brave-bin
 
     # the provider is not retrieved through brave-browser
-    expect_graph app --all <<EOF
+    AUR_QUERY_RPC=file://$data/app/rpc expect_graph app --all <<EOF
 app: app=Self
 brave-browser: app=Depends
 EOF
 
     # brave-browser as target is left out
-    expect_graph brave-browser brave-bin --all 2>/dev/null <<EOF
+    AUR_QUERY_RPC=file://$data/brave-bin/rpc expect_graph brave-browser brave-bin --all 2>/dev/null <<EOF
 brave-bin: brave-bin=Self
 gtk3: brave-bin=Depends
 EOF
 
-    export AUR_TEST_FIXTURE=$PWD/data/chain.json
+    export AUR_QUERY_RPC=file://$data/chain/rpc
 
     # foo-full is replaced by foo-full-git, and does not replace foo
     expect_graph app app-full foo-full-git <<EOF

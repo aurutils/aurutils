@@ -28,9 +28,8 @@ check_count() {
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
 
-# answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
-export PATH=$PWD/../../bin:$PATH
-export AUR_TEST_FIXTURE=$PWD/data/aur.json
+# responses of the AUR
+export AUR_QUERY_RPC=file://$PWD/data/rpc
 
 # check consistent output
 out=$(aur depends            git aurutils 2>/dev/null) || exit

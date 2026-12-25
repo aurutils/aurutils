@@ -1,29 +1,13 @@
 #!/bin/bash
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
 
-# answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
-export PATH=$PWD/../../bin:$PATH
-export AUR_TEST_FIXTURE=$PWD/data/aur.json
+# responses of the AUR
+export AUR_QUERY_RPC=file://$PWD/data/rpc
 
-# random position of stdin marker
-cnt=$(aur query -t info aurutils aurutils-git - </dev/null | jq .resultcount)
+# names from the command-line and stdin, with one request (line) for each name.
+# perl/t/options.t covers the position and number of stdin markers.
+cnt=$(AUR_QUERY_RPC_SPLITNO=1 aur query -t info aurutils - <<< 'aurutils-git' | wc -l)
 (( cnt == 2 )) || exit
-cnt=$(aur query -t info aurutils - aurutils-git </dev/null | jq .resultcount)
-(( cnt == 2 )) || exit
-cnt=$(aur query -t info - aurutils aurutils-git </dev/null | jq .resultcount)
-(( cnt == 2 )) || exit
-
-# concatenation of stdin and command-line arguments
-cnt=$(aur query -t info aurutils - <<< 'aurutils-git' | jq .resultcount)
-(( cnt == 2 )) || exit
-
-# multiple stdin markers
-cnt=$(aur query -t info - - aurutils </dev/null | jq .resultcount)
-(( cnt == 1 )) || exit
-cnt=$(aur query -t info - aurutils - </dev/null | jq .resultcount)
-(( cnt == 1 )) || exit
-cnt=$(aur query -t info aurutils - - </dev/null | jq .resultcount)
-(( cnt == 1 )) || exit
 
 # type is mandatory
 aur query aurutils

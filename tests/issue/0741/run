@@ -2,7 +2,7 @@
 # Build a package, retrieve its update with aur-sync --upgrades, and build
 # the new version. Input is in data/:
 #
-# * aur.json: the AUR lists foo 2-1 (answered by ../../bin/curl)
+# * rpc/v5/info: the AUR lists foo 2-1
 # * foo-1.PKGBUILD, foo-1.SRCINFO, foo-2.PKGBUILD, foo-2.SRCINFO: committed
 #   as PKGBUILD and .SRCINFO to a git repository for foo, which starts at
 #   version 1-1
@@ -10,9 +10,7 @@ set -e
 cd "$(dirname "${BASH_SOURCE[0]}")"
 data=$PWD/data
 
-# answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
-export PATH=$PWD/../../bin:$PATH
-export AUR_TEST_FIXTURE=$data/aur.json
+export AUR_QUERY_RPC=file://$data/rpc
 
 tmp=$(mktemp -d)
 #trap 'rm -rf -- "$tmp"' EXIT
