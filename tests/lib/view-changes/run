@@ -107,3 +107,8 @@ git -C "$tmp"/foo reset -q --hard "$(git -C "$tmp"/foo commit-tree \
 view --format log foo || fail 'aur-view --format log failed'
 shown '-package() { foo; }' ||
     fail '--format log: a merge commit which restores an old revision is not shown'
+
+# Escape characters and backspaces are replaced, also if git prints colors
+printf '\e\bfoo\n' >>"$tmp"/foo/PKGBUILD
+commit foo 'control characters' && git -C "$tmp"/foo config color.ui always || exit
+view foo && shown '+??foo' || fail 'escape characters or backspaces are not replaced'

@@ -161,8 +161,11 @@ for pkg in "${packages[@]}"; do
             # Do not read attributes from the package: .gitattributes can hide
             # changes, e.g. `PKGBUILD -diff` shows them as "Binary files differ".
             # --text: a NUL byte in the file has the same effect
-            git --attr-source="$empty_tree" --no-pager "$log_fmt" -O"$orderfile" --stat --text "${log_args[@]}" "${path_args[@]}" \
+            git --attr-source="$empty_tree" --no-pager "$log_fmt" -O"$orderfile" --stat --text --no-color "${log_args[@]}" "${path_args[@]}" \
                 "$view..$head" -- "${excludes[@]}" > "$tmp/$pkg.$log_fmt"
+
+            # Escape characters and backspaces can hide text in the viewer
+            sed -i 'y/\x1b\x08/??/' "$tmp/$pkg.$log_fmt"
         fi
 
     elif [[ -f $AUR_VIEW_DB/$pkg ]]; then
@@ -197,7 +200,9 @@ elif type -P vifm >/dev/null; then
           printf '%s\0' "$d" "$d"/*
       done
     # Avoid directory prefix in printed paths (#452)
-    } | env -C "$tmp" vifm -c 'set vifminfo=' -c 'view!' -c '0' -
+    # Replace the same characters in files, but not in the preview of directories
+    } | env -C "$tmp" vifm -c 'set vifminfo=' \
+        -c 'fileviewer !{*/,.*/} sed "y/\x1b\x08/??/" %c' -c 'view!' -c '0' -
 
 else
     printf >&2 '%s: no viewer found, please install vifm or set AUR_PAGER\n' "$argv0"
