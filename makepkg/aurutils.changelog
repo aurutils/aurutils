@@ -2,11 +2,15 @@
 
 * `aur-build`
   + do not build a package again if its debug package does not exist (#1218)
+  + remove the previous signature if a package is built again without one
   + `--new`: update the entry of a package that is built again
   + `--pool`: mount the pool with `--chroot`
   + `--sign`: replace a link with the name of the signature
   + `--user`: give the user access to the package directory if run as root, and
     run `aur-build--pkglist` as this user
+
+* `aur-build`, `aur-fetch`, `aur-repo-filter`, `aur-view`
+  + read a last line without a newline from files and standard input
 
 * `aur-chroot`
   + `--update`: wait for other processes which use the container
@@ -16,6 +20,9 @@
   + print control characters in the title of the last commit as `?`
   + exit with an error until conflicts are resolved (was: `already up to date`)
   + wait for other processes (was: exit after 5 seconds)
+
+* `aur-format`
+  + `--format`: print control characters in fields as `?`
 
 * `aur-graph`
   + use the first provider with a matching version (was: last provider)
@@ -35,6 +42,9 @@
   + exit 1 if `pacsift` fails, or if there is no terminal and `unbuffer` is not
     installed (was: warning)
 
+* `aur-search`
+  + print control characters in fields as `?`
+
 * `aur-srcver`
   + verify checksums before `prepare()` and `pkgver()` are run (previous
     behavior: `--margs --skipinteg`)
@@ -53,13 +63,14 @@
 
 * `examples`
   + `sync-devel`, `vercmp-devel`: exit 1 if `aur-srcver` fails
+  + `sync-devel`: lock packages from the inspection until the end of the build
   + `sync-list`: do not overwrite the list
   + `sync-rebuild`: run `aur-view` before the build (not with `--no-fetch`)
 
 * `tests`
   + `make test`: run issue tests which do not use the network
   + add `build-pkglist`, `build-user`, `chroot`, `fetch-update`, `repo-filter`,
-    `sync-build`, `sync-concurrent`, `sync-filter` and `sync-ignore`
+    `search`, `sync-build`, `sync-concurrent`, `sync-filter` and `sync-ignore`
 
 ## 23.6
 
