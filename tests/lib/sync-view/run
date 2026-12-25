@@ -5,7 +5,7 @@
 # All aur programs are run as is. Input is in data/:
 #
 # * aur.json: the AUR lists foo 1-1, which depends on bar>=2, and bar 2-1
-#   (answered by ../../bin/curl)
+#   (copied to aur/rpc/v5/info, where curl reads it)
 # * foo.SRCINFO, bar-1.SRCINFO, bar-2.SRCINFO: committed as .SRCINFO to git
 #   repositories for foo and bar. The repository of bar starts at version
 #   1-1. Only aur-graph reads this file, and fails on the dependency of foo.
@@ -23,12 +23,11 @@ fail() {
     exit 1
 }
 
-# answer AUR requests from data/aur.json instead of aurweb (see ../../bin/curl)
-export PATH=$PWD/../../bin:$PATH
-export AUR_TEST_FIXTURE=$data/aur.json
-
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir -p "$tmp"/aur/rpc/v5 || exit
+jq -cj . "$data"/aur.json >"$tmp"/aur/rpc/v5/info || exit
 
 # git repositories, cloned by aur-fetch
 commit() {
@@ -54,7 +53,7 @@ printf '[options]\n[test]\nServer = file://%s\n' "$tmp"/repo >"$tmp"/pacman.conf
 # files written by aur-sync, aur-fetch and aur-view
 export AURDEST=$tmp/aurdest XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data
 export AUR_LOCATION=file://$tmp/aur
-unset AUR_FETCH_USE_MIRROR AUR_SYNC_USE_NINJA AUR_VIEW_DB AUR_CONFIRM_PAGER
+unset AUR_QUERY_RPC AUR_FETCH_USE_MIRROR AUR_SYNC_USE_NINJA AUR_VIEW_DB AUR_CONFIRM_PAGER
 
 # --no-provides: aur-repo-filter reads the sync databases of the host
 sync() {
