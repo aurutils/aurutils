@@ -42,6 +42,15 @@ mv "$tmp"/bar/PKGBUILD "$tmp"/bar/PKGBUILD.new
 expect 0 $'bar\t2-1' --buildscript PKGBUILD.new "$tmp"/bar
 expect 0 $'bar\t2-1' --buildscript "$tmp"/bar/PKGBUILD.new "$tmp"/bar
 
+# Checksums are verified before pkgver() is run
+mkdir "$tmp"/sum
+printf '2\n' >"$tmp"/sum/VERSION
+printf '%s\n' pkgname=sum pkgver=1 pkgrel=1 'arch=(any)' 'source=(VERSION)' \
+    "sha256sums=($(printf '%064d' 0))" 'pkgver() { cat VERSION; }' >"$tmp"/sum/PKGBUILD
+
+expect 1 '' "$tmp"/sum
+expect 0 $'sum\t2-1' --margs --skipinteg "$tmp"/sum
+
 exit $ret
 
 # vim: set et sw=4 sts=4 ft=sh:
