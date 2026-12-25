@@ -64,6 +64,8 @@ check() {
 mkdir "$tmp"/clone "$tmp"/existing "$tmp"/mirror-clone || exit
 env -C "$tmp"/clone aur fetch foo >/dev/null 2>&1 ||
     fail 'aur-fetch failed to clone foo'
+[[ $(git -C "$tmp"/clone/foo check-attr eol PKGBUILD) == *unspecified ]] ||
+    fail 'attributes are read from the package (new repository)'
 
 # 2. Version 1 is retrieved without aur-fetch, and the package applies its
 # attributes: PKGBUILD has other contents than committed.
@@ -101,3 +103,16 @@ AUR_FETCH_USE_MIRROR=1 AUR_MIRROR=file://$tmp/mirror AUR_ROOT=$tmp/root \
     env -C "$tmp"/mirror-clone aur fetch foo >/dev/null 2>&1 ||
     fail 'aur-fetch failed to retrieve foo from a mirror'
 check 'repository from a mirror' "$tmp"/mirror-clone/foo "$version2_line"
+
+# 4. SHA-256 repository which was retrieved without aur-fetch: the empty tree has
+# another id, and git ignores attr.tree if the id does not resolve
+git init -q -b master --object-format=sha256 "$tmp"/aur/bar || exit
+printf 'PKGBUILD eol=crlf\n' >"$tmp"/aur/bar/.gitattributes
+git -C "$tmp"/aur/bar add -A &&
+    git -C "$tmp"/aur/bar -c user.name=test -c user.email=test@localhost commit -q -m bar || exit
+git clone -q "$tmp"/aur/bar "$tmp"/existing/bar || exit
+
+env -C "$tmp"/existing aur fetch bar >/dev/null 2>&1 ||
+    fail 'aur-fetch failed to update bar (SHA-256)'
+[[ $(git -C "$tmp"/existing/bar check-attr eol PKGBUILD) == *unspecified ]] ||
+    fail 'attributes are read from the package (SHA-256)'

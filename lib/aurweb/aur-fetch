@@ -39,18 +39,11 @@ export GIT_COMMITTER_NAME=aurutils
 export GIT_COMMITTER_EMAIL=aurutils@localhost
 export GIT_HTTP_USER_AGENT=aurutils
 
-# Placeholder for repositories without commits
+# Placeholder for repositories without commits. Also used to not read attributes
+# from the package (attr.tree, git 2.43): with .gitattributes, a package can hide
+# changes from git-diff (-diff) or have files checked out with other contents
+# (eol=crlf).
 git_empty_object=$(git hash-object -t tree /dev/null)
-
-# Do not read attributes from the package (attr.tree, git 2.43): with
-# .gitattributes, a package can hide changes from git-diff (-diff) or have
-# files checked out with other contents (eol=crlf).
-git_attr_tree() {
-    local tree
-    tree=$(git -C "$1" hash-object -t tree /dev/null) || return
-
-    git -C "$1" config attr.tree "$tree"
-}
 
 # Default options
 existing=0 recurse=0 discard=0 sync=fetch
@@ -224,8 +217,7 @@ for pkg in "${!packages[@]}"; do
     elif [[ ! -d $pkg/.git ]]; then
         # Check out files without attributes. Unlike attr.tree, --attr-source
         # is an error if it does not resolve (other object format).
-        git --attr-source="$git_empty_object" clone -- "$remote" "$pkg" || exit 1
-        git_attr_tree "$pkg" || exit 1
+        git --attr-source="$git_empty_object" clone -c attr.tree="$git_empty_object" -- "$remote" "$pkg" || exit 1
 
         head=$(git -C "$pkg" rev-parse --verify HEAD)
 
@@ -241,8 +233,10 @@ for pkg in "${!packages[@]}"; do
         exec {fd}< "$pkg"/.git
         flock --wait 5 "$fd" || exit 1
 
-        # Repositories which were not retrieved by aur-fetch
-        git_attr_tree "$pkg" || exit 1
+        # Repositories which were not retrieved by aur-fetch. The id depends on
+        # the object format, and git ignores attr.tree if it does not resolve.
+        tree=$(git -C "$pkg" hash-object -t tree /dev/null) || exit 1
+        git -C "$pkg" config attr.tree "$tree" || exit 1
 
         # Avoid issues with filesystem boundaries (#274)
         git() { command git -C "$pkg" "$@"; }
