@@ -26,15 +26,18 @@ fi
 
 # load environment (variables which are already set take precedence)
 if [[ -f ${AUR_ENV=$XDG_CONFIG_HOME/aurutils/env} ]]; then
+    declare -A file_env
     while IFS=' = ' read -r key value; do
         case $key in
-            AUR*) [[ -v $key ]] && continue
-                  printf -v "$key" '%s' "$value"
-                  export "${key?}" ;;
+            AUR*) file_env[$key]=$value ;;
         esac
     done < <(pacini "$AUR_ENV")
 
     wait "$!"
+
+    for key in "${!file_env[@]}"; do
+        [[ -v $key ]] || export "$key=${file_env[$key]}"
+    done
 fi
 
 if [[ -v AUR_DEBUG ]]; then

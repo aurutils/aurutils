@@ -3,7 +3,7 @@
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
 
-printf '%s\n' AUR_REPO=file AUR_PAGER=file >"$tmp"/env
+printf '%s\n' AUR_REPO=file AUR_PAGER=first AUR_PAGER=file >"$tmp"/env
 res=$(env -u AUR_PAGER AUR_ENV="$tmp"/env AUR_REPO=user aur --env 2>&1)
 
 if ! grep -qFx AUR_REPO=user <<< "$res" || ! grep -qFx AUR_PAGER=file <<< "$res"; then
