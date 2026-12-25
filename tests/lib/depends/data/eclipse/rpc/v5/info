@@ -1,0 +1,1 @@
+{"resultcount":2,"results":[{"Name":"eclipse-rcp-bin","PackageBase":"eclipse-rcp-bin","Version":"1:4.42-1","Depends":["gtk3"],"Provides":["eclipse=4.42-1"],"Conflicts":["eclipse"]},{"Name":"eclipse-vrapper","PackageBase":"eclipse-vrapper","Version":"0.74.0-1","Depends":["eclipse>=4.5"]}],"type":"multiinfo","version":5}

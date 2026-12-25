@@ -1,19 +1,20 @@
 #!/bin/bash
 # Check the dependency graph of aur-depends for packages with provides.
-# curl reads the response of the AUR from data/<name>/rpc/v5/info:
+# curl reads the response of the AUR from data/<name>/rpc/v5/info. The packages
+# are from the AUR (2026-12-25), with only the fields for names and dependencies:
 #
 # * bitlbee: bitlbee, bitlbee-discord-git (depends on bitlbee) and
 #   bitlbee-libpurple-git (provides bitlbee)
-# * virtual: app, which depends on brave-browser>=1.50 (not a package), and
-#   brave-bin, which provides brave-browser=1.60
-# * chain: foo-full-git provides foo-full, which provides foo. app
-#   depends on foo, app-full on foo-full
+# * eclipse: eclipse-vrapper, which depends on eclipse>=4.5 (not a package), and
+#   eclipse-rcp-bin, which provides eclipse=4.42-1
+# * pi: pi-coding-agent-git provides pi-coding-agent, which provides pi. pi-acp
+#   depends on pi, pi-ext-hindsight on pi-coding-agent
 #
 # aurweb only returns the packages in the request, but curl always returns the
 # whole file. These files leave out a package which aur-depends does not request:
 #
 # * bitlbee-discord: bitlbee, without bitlbee-libpurple-git
-# * app, brave-bin: virtual, with only this package
+# * eclipse-vrapper, eclipse-rcp-bin: eclipse, with only this package
 set -o pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
 data=$PWD/data
@@ -106,35 +107,35 @@ EOF
 $discord: $discord=Self
 EOF
 
-    export AUR_QUERY_RPC=file://$data/virtual/rpc
+    export AUR_QUERY_RPC=file://$data/eclipse/rpc
 
-    # brave-browser is replaced by its provider
-    expect_graph app brave-bin --all --verify <<EOF
-app: app=Self
-brave-bin: app=Depends brave-bin=Self
-gtk3: brave-bin=Depends
+    # eclipse is replaced by its provider
+    expect_graph eclipse-vrapper eclipse-rcp-bin --all --verify <<EOF
+eclipse-rcp-bin: eclipse-rcp-bin=Self eclipse-vrapper=Depends
+eclipse-vrapper: eclipse-vrapper=Self
+gtk3: eclipse-rcp-bin=Depends
 EOF
-    expect "brave-bin" table_depends app app brave-bin
+    expect "eclipse-rcp-bin" table_depends eclipse-vrapper eclipse-vrapper eclipse-rcp-bin
 
-    # the provider is not retrieved through brave-browser
-    AUR_QUERY_RPC=file://$data/app/rpc expect_graph app --all <<EOF
-app: app=Self
-brave-browser: app=Depends
-EOF
-
-    # brave-browser as target is left out
-    AUR_QUERY_RPC=file://$data/brave-bin/rpc expect_graph brave-browser brave-bin --all 2>/dev/null <<EOF
-brave-bin: brave-bin=Self
-gtk3: brave-bin=Depends
+    # the provider is not retrieved through eclipse
+    AUR_QUERY_RPC=file://$data/eclipse-vrapper/rpc expect_graph eclipse-vrapper --all <<EOF
+eclipse: eclipse-vrapper=Depends
+eclipse-vrapper: eclipse-vrapper=Self
 EOF
 
-    export AUR_QUERY_RPC=file://$data/chain/rpc
+    # eclipse as target is left out
+    AUR_QUERY_RPC=file://$data/eclipse-rcp-bin/rpc expect_graph eclipse eclipse-rcp-bin --all 2>/dev/null <<EOF
+eclipse-rcp-bin: eclipse-rcp-bin=Self
+gtk3: eclipse-rcp-bin=Depends
+EOF
 
-    # foo-full is replaced by foo-full-git, and does not replace foo
-    expect_graph app app-full foo-full-git <<EOF
-app: app=Self
-app-full: app-full=Self
-foo: app=Depends
-foo-full-git: app-full=Depends foo-full-git=Self
+    export AUR_QUERY_RPC=file://$data/pi/rpc
+
+    # pi-coding-agent is replaced by pi-coding-agent-git, and does not replace pi
+    expect_graph pi-acp pi-ext-hindsight pi-coding-agent-git <<EOF
+pi: pi-acp=Depends
+pi-acp: pi-acp=Self
+pi-coding-agent-git: pi-coding-agent-git=Self pi-ext-hindsight=Depends
+pi-ext-hindsight: pi-ext-hindsight=Self
 EOF
 done

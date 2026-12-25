@@ -1,0 +1,1 @@
+{"resultcount":1,"results":[{"Name":"eclipse-rcp-bin","PackageBase":"eclipse-rcp-bin","Version":"1:4.42-1","Depends":["gtk3"],"Provides":["eclipse=4.42-1"],"Conflicts":["eclipse"]}],"type":"multiinfo","version":5}
