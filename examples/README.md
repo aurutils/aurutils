@@ -17,6 +17,9 @@ The sample script retrieves the contents of the local repository with `aur-repo
    `aur-view(1)`
 2. Retrieve new upstream revisions with `aur-srcver(1)`
 
+Packages are locked from the inspection until the end of the build, see
+"Concurrent processes" in `aur-sync(1)`.
+
 If PKGBUILD directories are not available in `AURDEST`, they are cloned anew
 with `aur-fetch -e`. If the local repository exclusively contains AUR packages,
 `aur-fetch` can be used without `--existing`.

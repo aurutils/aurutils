@@ -9,7 +9,7 @@ if (( EUID == 0 )); then
     exit 0  # makepkg does not run as root
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit
-data=$PWD/../sync-view/data
+data=$PWD/../sync-view/data examples=$PWD/../../../examples
 
 tmp=$(mktemp -d) || exit
 trap 'rm -rf -- "$tmp"' EXIT
@@ -84,3 +84,28 @@ for name in fetch sync; do
     grep -q "^$name: bar is currently in use, please wait" log || fail "$args: no message for a locked package"
     exec {fd}<&-
 done
+
+# examples/sync-devel: no VCS packages in the repository
+sync_devel() {
+    AUR_BUILD_SYNC=true AUR_REPO=test AUR_DBROOT=$tmp/repo MAKEPKG_CONF=$tmp/makepkg.conf \
+        bash "$examples"/sync-devel >log 2>&1
+}
+AUR_PAGER=true sync_devel || fail 'sync-devel: failed without VCS packages'
+
+# The viewer, pkgver() and build() fail if they can lock foo-git
+git init -q -b master aur/foo-git || exit
+printf '%s\n' pkgname=foo-git pkgver=1 pkgrel=1 'arch=(any)' \
+    'pkgver() { ! flock --nonblock "$startdir" true && echo 2; }' \
+    'build() { sleep 10 & ! flock --nonblock "$startdir" true; }' 'package() { :; }' >aur/foo-git/PKGBUILD
+git -C aur/foo-git add PKGBUILD &&
+    git -C aur/foo-git -c user.name=test -c user.email=test@localhost commit -q -m foo-git || exit
+
+printf '%s\n' 'pkgname = foo-git' 'pkgbase = foo-git' 'pkgver = 1-1' 'arch = any' >.PKGINFO
+bsdtar -caf repo/foo-git-1-1-any.pkg.tar.gz .PKGINFO &&
+    repo-add repo/test.db.tar.gz repo/foo-git-1-1-any.pkg.tar.gz >log 2>&1 || fail 'repo-add failed'
+
+AUR_PAGER="flock --nonblock --conflict-exit-code 0 $AURDEST/foo-git false" sync_devel ||
+    fail 'sync-devel: packages are not locked during the inspection or the build'
+aur repo-parse -p repo/test.db.tar.gz --list | grep -Fxq $'foo-git\t2-1' ||
+    fail 'sync-devel: foo-git was not updated'
+flock --nonblock "$AURDEST"/foo-git true || fail 'sync-devel: foo-git is still locked'

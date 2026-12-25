@@ -17,7 +17,7 @@ filter_vcs() {
 
 # Scratch space for intermediary results.
 tmp=$(mktemp -d --tmpdir "aurutils-$argv0.XXXXXXXX") || exit
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; for fd in "${locks[@]}"; do flock -u "$fd"; done' EXIT
 
 # Retrieve a list of the local repository contents. The repository
 # can be specified with the usual aur-repo arguments. aur-fetch and
@@ -34,7 +34,7 @@ cd "$AURDEST"
 aur fetch -e --discard --sync=auto --results="$tmp"/fetch_results - <"$tmp"/vcs
 
 # Packages to inspect. Empty repositories are skipped by aur-fetch -e.
-targets=()
+targets=() locks=()
 while IFS=: read -r mode rev_old rev path; do
     path=${path#file://} name=${path##*/}
 
@@ -51,7 +51,18 @@ fi
 
 # Inspect new AUR (downstream) commits with aur-view(1). This is done
 # before running aur-srcver, which runs makepkg and sources the
-# PKGBUILD.
+# PKGBUILD. The packages are locked until the script exits: other
+# aur-fetch and aur-sync processes can not change the files between the
+# inspection and the build. aur-sync takes the locks in the same order.
+while read -r name; do
+    exec {fd}<"$name"
+    if ! flock --nonblock "$fd"; then
+        printf >&2 '%s: %s is currently in use, please wait...\n' "$argv0" "$name"
+        flock "$fd"
+    fi
+    locks+=("$fd")
+done < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u)
+
 aur view "${targets[@]}"
 
 # Update `epoch:pkgver-pkgrel` for each target with `aur-srcver`.
