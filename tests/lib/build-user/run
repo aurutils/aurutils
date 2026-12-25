@@ -1,0 +1,30 @@
+#!/bin/bash
+# Check that aur-build --user, run as root, reads the PKGBUILD as this user.
+if (( EUID != 0 )) || ! runuser -u nobody -- test -x "$(type -P aur)"; then
+    exit 0  # not root, or aur is in a directory which nobody can not access
+fi
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+chmod 755 "$tmp"
+
+unset AUR_REPO AUR_DBROOT AUR_DBEXT AUR_BUILD_PKGLIST CARCH PKGDEST PKGEXT
+export AUR_ASROOT=1
+
+# The package for this user exists, and is not built
+mkdir foo root || exit
+# shellcheck disable=SC2016
+printf '%s\n' pkgname=foo 'pkgver=$(id -un)' pkgrel=1 'arch=(any)' >foo/PKGBUILD
+printf '%s\n' 'pkgname = foo' 'pkgver = nobody-1' 'arch = any' >.PKGINFO
+bsdtar -czf root/foo-nobody-1-any.pkg.tar.gz .PKGINFO || exit
+repo-add -q root/custom.db.tar.gz || exit
+
+printf '[options]\n[custom]\nServer = file://%s\n' "$tmp"/root >pacman.conf
+printf '%s\n' CARCH=x86_64 'OPTIONS=(!debug)' PKGEXT=.pkg.tar.gz SRCEXT=.src.tar.gz >makepkg.conf
+
+cd foo || exit
+if ! aur build --user nobody --no-sync --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf; then
+    printf >&2 '%s: the PKGBUILD was not read as the build user\n' "${BASH_SOURCE[0]}"
+    exit 1
+fi
