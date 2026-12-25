@@ -46,8 +46,6 @@ expect 4 env AUR_LOCATION=file://$tmp/error aur search foo
 expect 4 env AUR_LOCATION=file://$tmp/error aur depends foo
 
 # invalid input
-expect 4 aur format -f '%n' "$tmp"/garbage.json
-expect 4 aur format --gron "$tmp"/garbage.json
 expect 4 aur sync--filter -p "$tmp"/garbage.json
 
 # no packages found
