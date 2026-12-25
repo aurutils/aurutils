@@ -1,0 +1,20 @@
+#!/bin/bash
+# Check that aur-search does not print control characters in a description.
+# curl reads the response of the AUR from a file.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+export AUR_LOCATION=file://$tmp
+unset AUR_QUERY_RPC AUR_DEBUG
+
+mkdir -p "$tmp"/rpc/v5
+printf '%s\n' '{"results":[{"Name":"foo","Version":"1-1","NumVotes":0,"Popularity":0,"Description":"\u001b[1m'$'\302\233''1m Û\u2028\n"}]}' >"$tmp"/rpc/v5/info
+
+for format in short verbose; do
+    aur search --info --"$format" foo >"$tmp"/log || exit
+    if ! grep -q ' ?\[1m?1m Û??$' "$tmp"/log; then
+        printf >&2 '%s: --%s: unexpected output\n' "${BASH_SOURCE[0]}" "$format"
+        cat -v >&2 "$tmp"/log
+        exit 1
+    fi
+done

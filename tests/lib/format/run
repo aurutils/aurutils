@@ -34,6 +34,10 @@ format() {
 [[ $(format '%n%') == 'aurutils-git%' ]]
 [[ $(format '%z' 2>&1) == *'invalid format key'* ]]
 
+# control characters in fields are printed as ?
+json='{"Description":"\u001b[1m\u009b1m é\n","Depends":["a\tb","c"]}'
+[[ $(aur format -f '%d\t%D\n' --delim $'\n' <<<"$json") == $'?[1m?1m é?\ta?b\nc' ]]
+
 # error codes:
 # 1: option error
 # 2: file error

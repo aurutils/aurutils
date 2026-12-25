@@ -19,6 +19,13 @@ my $aur_location = $ENV{AUR_LOCATION} // 'https://aur.archlinux.org';
 setlocale(LC_NUMERIC, 'C');
 setlocale(LC_TIME,    'C');
 
+# Print control characters as `?`, like ls(1): the AUR does not reject them in a
+# description, and they can start escape sequences. Strings are UTF-8 bytes. With
+# a character above 0xFF (\u2028 in JSON), `say` would encode these bytes again.
+sub printable {
+    return $_[0] =~ s/\xC2[\x80-\x9F]|[^\x20-\x7E\x80-\xFF]/?/gr;
+}
+
 sub format_long {
     my $pkg = shift;
     # Custom fixed order for info output
@@ -42,7 +49,7 @@ sub format_long {
         } else {
             $f = $pkg->{$k} // '-';
         }
-        say BOLD, sprintf("%-15s", "$k:"), RESET, ' ', $f;
+        say BOLD, sprintf("%-15s", "$k:"), RESET, ' ', printable($f);
     }
 } 
 
@@ -68,7 +75,7 @@ sub format_short {
 
     say $pre, ' ', GREEN, $ver, RESET, ' (+', $votes, ' ', $pop, '%) ', 
         $orph, BOLD, RED, $ood, RESET;
-    say '    ', $desc // '-';
+    say '    ', printable($desc // '-');
 }
 
 # Set union by hash value

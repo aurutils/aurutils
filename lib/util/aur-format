@@ -81,11 +81,11 @@ sub info_expand_field {
     if (not defined($value)) {
         return "";
     } elsif (ref($value) eq 'ARRAY') {
-        return join($delim, @{$value});
+        return join($delim, map { tr/\x00-\x1F\x7F-\x9F/?/r } @{$value});
     } elsif ($aur_types{$label} eq 'epoch') {
         return strftime($time_fmt, gmtime $value);
     } else {
-        return $value;
+        return $value =~ tr/\x00-\x1F\x7F-\x9F/?/r;  # control characters
     }
 }
 
