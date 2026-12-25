@@ -168,7 +168,7 @@ while true; do
             IFS=, read -a arg -r <<< "$1"
             makepkg_args+=("${arg[@]}") ;;
         --makechrootpkg-args|--cargs)
-            shift; chroot_build_args+=(--cargs "$1") ;;
+            shift; chroot_args+=(--cargs "$1") ;;
         # repo-add options
         -v|--verify)
             repo_add_args+=(-v) ;;

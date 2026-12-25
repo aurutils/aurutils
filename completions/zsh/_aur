@@ -106,6 +106,7 @@ _aur-chroot() {
         '(-B --build)'{-B,--build}'[build a package inside the container with makechrootpkg]'
         '(-U --update)'{-U,--update}'[update or create the /root copy of the container with arch-nspawn]'
         '--create[create a new container with mkarchroot]'
+        '--run[run a command as build user in the container (AUR_CHROOT_DEVTOOLS=0)]'
 
         # Other options
         '*--bind-rw=[bind a directory read-write to the container]:directory: _files -/'
