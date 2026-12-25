@@ -36,12 +36,12 @@ sync() {
 mkdir -p aur/rpc/v5 repo || exit
 jq -c . "$data"/aur.json >aur/rpc/v5/info || exit
 
-# build() fails if it can lock the directory of the package. It also starts a
-# process which is still running after aur-sync, with the lock files open.
+# build() fails if it can lock the directory of the package. An inherited lock
+# file would be unlocked first.
 for pkg in foo-1 bar-2; do
     git init -q -b master aur/"${pkg%-*}" || exit
     printf '%s\n' "pkgname=${pkg%-*}" "pkgver=${pkg#*-}" pkgrel=1 'arch=(any)' \
-        'build() { sleep 10 & ! flock --nonblock "$startdir" true; }' 'package() { :; }' >aur/"${pkg%-*}"/PKGBUILD
+        'build() { for fd in {3..30}; do flock -u $fd || true; done; ! flock --nonblock "$startdir" true; }' 'package() { :; }' >aur/"${pkg%-*}"/PKGBUILD
 done
 cp "$data"/foo.SRCINFO   aur/foo/.SRCINFO
 cp "$data"/bar-2.SRCINFO aur/bar/.SRCINFO
@@ -54,8 +54,10 @@ repo-add repo/test.db.tar.gz >log 2>&1 || fail 'repo-add failed'
 printf '[options]\n[test]\nServer = file://%s\n' "$tmp"/repo >pacman.conf
 printf '%s\n' CARCH=x86_64 PKGEXT=.pkg.tar.gz SRCEXT=.src.tar.gz >makepkg.conf
 
-# The viewer succeeds if foo is locked, and fails if it can lock foo itself
-AUR_PAGER="flock --nonblock --conflict-exit-code 0 $AURDEST/foo false" sync ||
+# The viewer succeeds if foo is locked, and fails if it can lock foo itself. It
+# starts a process which is still running after aur-sync, with the lock files open.
+printf '%s\n' 'sleep 10 &' 'flock --nonblock --conflict-exit-code 0 "$AURDEST"/foo false' >viewer
+AUR_PAGER="bash $tmp/viewer" sync ||
     fail 'packages are not locked during the inspection and the build'
 flock --nonblock "$AURDEST"/foo true || fail 'foo is still locked'
 

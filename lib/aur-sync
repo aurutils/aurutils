@@ -56,8 +56,14 @@ complement() {
     grep -Fxvf "$@" || return $(( $? - 1 ))
 }
 
+# Run a command without the lock files. They stay open, and locked, in aur-sync.
+without_locks() (
+    for fd in "${locks[@]}"; do exec {fd}<&-; done
+    "$@"
+)
+
 trap_exit() {
-    # A daemon started by a build may still have the lock files open
+    # A daemon started by the viewer may still have the lock files open
     for fd in "${locks[@]}"; do
         flock -u "$fd"
     done
@@ -534,7 +540,7 @@ elif (( AUR_SYNC_USE_NINJA )); then
     aur sync--ninja "$AURDEST" <"$tmp"/graph.ninja >"$ninja_dir"/build.ninja \
         -- aur build "${build_args[@]}" -d "$db_name" --root "$db_root"
 
-    if NINJA_STATUS='[%s/%t] ' ninja -C "$ninja_dir" -k "$keep_going"; then
+    if NINJA_STATUS='[%s/%t] ' without_locks ninja -C "$ninja_dir" -k "$keep_going"; then
         # Remove ninja directory on successful build
         rm -rf "$ninja_dir"
     else
@@ -560,7 +566,7 @@ else
     if [[ -v stdout_file ]]; then
         cat "$tmp"/queue.realpath >"$stdout_file"
     fi
-    aur build "${build_args[@]}" -a "$tmp"/queue.realpath -d "$db_name" --root "$db_root"
+    without_locks aur build "${build_args[@]}" -a "$tmp"/queue.realpath -d "$db_name" --root "$db_root"
 fi
 
 # vim: set et sw=4 sts=4 ft=sh:
