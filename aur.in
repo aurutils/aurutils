@@ -24,11 +24,12 @@ if [[ -z $1 ]]; then
     exit 1
 fi
 
-# load environment
+# load environment (variables which are already set take precedence)
 if [[ -f ${AUR_ENV=$XDG_CONFIG_HOME/aurutils/env} ]]; then
     while IFS=' = ' read -r key value; do
         case $key in
-            AUR*) printf -v "$key" '%s' "$value"
+            AUR*) [[ -v $key ]] && continue
+                  printf -v "$key" '%s' "$value"
                   export "${key?}" ;;
         esac
     done < <(pacini "$AUR_ENV")

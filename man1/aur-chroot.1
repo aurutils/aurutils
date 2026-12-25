@@ -365,14 +365,16 @@ with the respective
 .IR hostname .
 .PP
 .B Warning:
-Due to bugs in
-.BR makechrootpkg ,
-a
-.I NOPASSWD
-rule for
-.I /usr/bin/makechrootpkg
-is equivalent to
-.IR "NOPASSWD: ALL" .
+Each of these rules is equivalent to
+.IR "NOPASSWD: ALL" :
+.B makechrootpkg
+and
+.B arch\-nspawn
+mount any directory of the host read-write, and
+.B mkarchroot
+installs packages with any
+.BR pacman.conf (5)
+file.
 .
 .SS Using ccache and distcc
 As in

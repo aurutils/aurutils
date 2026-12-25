@@ -3,6 +3,10 @@ set -e
 core_path=/var/lib/pacman/sync/core.db
 core_files_path=/var/lib/pacman/sync/core.files
 
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+
 # check repository entries are parsed correctly. pacsift(1) reads packages
 # from standard input if it is not a terminal: it waits for input, or
 # prints nothing at end-of-file. Use pacman -Sl, which does not read it.

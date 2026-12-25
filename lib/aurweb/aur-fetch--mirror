@@ -34,7 +34,7 @@ git_active_remotes() {
 # git-config this accepts multiple arguments in one call
 git_set_branches() {
     git remote set-branches origin --add "$AUR_MIRROR_BRANCH" # ensure at least 1 remote
-    sort -u | xargs -d '\n' git remote set-branches origin
+    sort -u | xargs -d '\n' git remote set-branches origin --
 }
 
 git_ls_remote_ttl() {
@@ -76,7 +76,8 @@ exec {fd}< "$AUR_ROOT"
 
   # Retrieve objects
   if (( ${#target_remotes[@]} )); then
-      git fetch origin "${target_remotes[@]}"
+      # Full names: a name can not be an option (-x), a refspec (+x) or `tag`
+      git fetch origin "${target_remotes[@]/#/refs/heads/}"
   fi
 
   # Resetting branches is only needed when .git/config contains both refs/heads
