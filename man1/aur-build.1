@@ -513,7 +513,12 @@ This policy is equivalent to
 .IR "NOPASSWD: ALL" ,
 since
 .B "pacman \-U"
-installs any package file and runs its install script as root.
+installs any package file and runs its install script as root, and
+.B aur\-build\-\-sync
+takes any
+.BR pacman.conf (5)
+file with
+.BR \-\-config .
 .PP
 The following
 .B aur\-build
