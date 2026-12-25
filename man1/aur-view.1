@@ -161,6 +161,25 @@ as argument),
 keeps a list of symbolic links in a temporary directory, which point to
 argument repositories. This directory also includes any generated diffs.
 .PP
+Color settings of
+.BR git (1)
+are ignored. To show diffs and build files with colors in
+.BR vifm (1),
+add a viewer to
+.IR vifmrc ,
+for example with
+.BR bat (1):
+.EX
+
+  fileviewer *.diff,*.log,PKGBUILD
+           \e bat \-\-color=always \-\-style=plain \-\-theme=ansi
+           \e \-\-sanitize=always %c
+
+.EE
+Without
+.BR \-\-sanitize=always ,
+escape sequences in a build file can hide text.
+.PP
 If the history of a
 .BR git (1)
 repository was rewritten, stored
