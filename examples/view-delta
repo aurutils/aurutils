@@ -1,20 +1,23 @@
 #!/bin/bash
 [[ -v AUR_DEBUG ]] && set -o xtrace
 set -o errexit
-shopt -s extglob
 
 # Helper function to take complements of pkgbase arrays
 filter_packages() { grep -Fxvf <(printf '%s\n' "$@") -; }
 
 # Directory with diffs and PKGBUILD subdirs
 cd "${1:-/dev/null}"
-diffs=(@(*.diff|*.log))
+diffs=()
+for f in *.diff *.log; do
+    # Packages can have such a name as well
+    [[ -f $f ]] && diffs+=("$f")
+done
 pkgbases=(*/)
 pkgbases=("${pkgbases[@]%/}")
 
 # Show diffs in 2 panes
-if [[ -f ${diffs[0]} ]]; then
-    cat "${diffs[@]}" | delta --diff-so-fancy --paging=always --line-numbers --navigate
+if (( ${#diffs[@]} )); then
+    cat "${diffs[@]}" | delta --diff-so-fancy --paging=always --line-numbers --navigate --max-line-length=0
 
     # Remove diffs from remaining targets (new or unchanged dirs)
     mapfile -t pkgbases < <(
@@ -27,7 +30,7 @@ if (( ${#pkgbases[@]} )); then
     find -L "${pkgbases[@]}" -prune -exec sh -c '
         git -C "$1" ls-files -z -- . ":!.SRCINFO" ":!.gitignore" |
             env -C "$1" xargs -0r realpath -z --' sh {} \; |
-        xargs -0r bat --paging=always
+        xargs -0r bat --paging=always --sanitize=always --binary=as-text
 fi >&2
 
 # Show an exit prompt
