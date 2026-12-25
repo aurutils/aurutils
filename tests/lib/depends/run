@@ -4,7 +4,8 @@
 # are from the AUR (2026-12-25), with only the fields for names and dependencies:
 #
 # * bitlbee: bitlbee, bitlbee-discord-git (depends on bitlbee) and
-#   bitlbee-libpurple-git (provides bitlbee)
+#   bitlbee-libpurple-git (provides bitlbee). libpurple is in the AUR too, but
+#   left out to keep the graph small
 # * eclipse: eclipse-vrapper, which depends on eclipse>=4.5 (not a package), and
 #   eclipse-rcp-bin, which provides eclipse=4.42-1
 # * pi: pi-coding-agent-git provides pi-coding-agent, which provides pi. pi-acp
