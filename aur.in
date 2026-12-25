@@ -32,7 +32,7 @@ if [[ -f ${AUR_ENV=$XDG_CONFIG_HOME/aurutils/env} ]]; then
                   printf -v "$key" '%s' "$value"
                   export "${key?}" ;;
         esac
-    done < <(pacini "$AUR_ENV")
+    done < <(pacini "$AUR_ENV" | tac)  # the last value of a variable is used
 
     wait "$!"
 fi
