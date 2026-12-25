@@ -3,7 +3,71 @@
 * `aur`
   + variables in the user environment take precedence over the environment file
 
-## 23.5 (next)
+* `aur-build`
+  + do not build a package again if its debug package does not exist (#1218)
+  + remove the previous signature if a package is built again without one
+  + `--new`: update the entry of a package that is built again
+  + `--pool`: mount the pool with `--chroot`
+
+* `aur-build`, `aur-fetch`, `aur-repo-filter`, `aur-view`
+  + read a last line without a newline from files and standard input
+
+* `aur-chroot`
+  + `--update`: wait for other processes which use the container
+
+* `aur-fetch`
+  + `AUR_FETCH_USE_MIRROR`: do not take branch names as options of `git`
+  + exit with an error until conflicts are resolved (was: `already up to date`)
+
+* `aur-graph`
+  + use the first provider with a matching version (was: last provider)
+  + print a warning if no provider matches (was: error)
+  + print `depends` of split packages for packages which depend on them
+
+* `aur-pkglist`
+  + do not print a warning of `curl`
+  + exit if the server sends no data for 60 seconds
+  + keep the previous list if decompression fails or is interrupted
+
+* `aur-query`, `aur-search`, `aur-depends`
+  + do not hang on a large response with multiple lines
+
+* `aur-repo`
+  + `--format`, `--upgrades`: exit with an error if `aur-repo-parse` fails
+
+* `aur-repo-filter`
+  + exit 1 if `pacsift` fails, or if there is no terminal and `unbuffer` is not
+    installed (was: warning)
+  + do not split names at spaces
+
+* `aur-srcver`
+  + stop `makepkg` on Ctrl+C
+
+* `aur-sync`
+  + build dependencies which are outdated in the local repository
+  + exit with an error if `aur-repo-filter` fails, or if a `.SRCINFO` is
+    missing
+  + support `.SRCINFO` files without a newline at the end
+  + `--ignore-file`: exit 2 if the file can not be read
+
+* `aur-view`
+  + support directories with a trailing slash
+
+* `examples`
+  + `sync-asroot`: exit on unknown options
+  + `sync-devel`, `vercmp-devel`: exit 1 if `aur-srcver` fails
+  + `sync-list`: do not overwrite the list
+
+* `man1`
+  + `aur-chroot`: list all `sudoers` rules which are equivalent to root
+
+* `tests`
+  + `make test`: use the built `aur`, and run issue tests which do not use the
+    network
+  + add `build-pkglist`, `chroot`, `env`, `fetch-update`, `repo-filter`,
+    `sync-build`, `sync-filter` and `sync-ignore`
+
+## 23.5
 
 * `aur-build`
   + do not skip new packages with an unsupported architecture or
