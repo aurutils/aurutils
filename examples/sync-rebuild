@@ -191,10 +191,13 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
     # XXX: Does not retrieve or handle new dependencies.
     fetch_cmd = ['aur', 'fetch', '--existing']
     repo_cmd  = ['aur', 'repo', '--jsonl']
+    view_cmd  = ['aur', 'view']
 
     if user is not None:
         fetch_cmd = ['runuser', '-u', user, '--'] + fetch_cmd
         repo_cmd  = ['runuser', '-u', user, '--'] + repo_cmd
+        view_cmd  = ['runuser', '-u', user, '--', 'env',
+                     'HOME=' + os.path.expanduser('~' + user)] + view_cmd
 
     if db_name is not None:
         repo_cmd.extend(('--database', db_name))
@@ -251,6 +254,10 @@ def main(targets, db_name, start_dir, pkgver, fail_fast, run_fetch, chroot, user
             # Local repository targets not retrieved by `aur-fetch` are missing from AUR
             # XXX: append to queue if target directories are available
             not_aur = list(set(repo_targets.keys()) - set(repo_targets_ordered.keys()))
+
+            # Inspect the retrieved files before the build, as with `aur-sync`
+            if subprocess.run([*view_cmd, *repo_targets_ordered], cwd=start_dir).returncode != 0:
+                sys.exit(1)
 
             # Build in dependency order
             failed = rebuild_packages(repo_targets_ordered, db_name, start_dir,
