@@ -230,9 +230,11 @@ case $mode in
         aur repo-parse "${parse_args[@]}" -p "$db_path" --"$mode"
         ;;
     format)
+        set -o pipefail
         aur repo-parse "${parse_args[@]}" -p "$db_path" --jsonl | aur format "${format_args[@]}" -f "$format"
         ;;
     upgrades)
+        set -o pipefail
         aur repo-parse "${parse_args[@]}" -p "$db_path" --list  | aur vercmp "${vercmp_args[@]}"
         ;;
     attr)

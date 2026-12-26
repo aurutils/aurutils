@@ -68,6 +68,11 @@ Ignore package upgrades listed in
 .IR FILE .
 Defaults to
 .BR $XDG_CONFIG_HOME/aurutils/sync/ignore .
+If
+.I FILE
+is empty, no file is used. If it can not be read,
+.B aur\-sync
+prints a warning.
 Targets are placed on single lines and interpreted as
 .IR <repository>/<package> .
 For example:
@@ -145,6 +150,9 @@ The verification is based on the
 .B .SRCINFO
 files of the retrieved packages, takes place after their inspection, and
 defines the order in which packages are built.
+.B aur\-sync
+exits if a package in the queue has no
+.BR .SRCINFO .
 .
 .TP
 .BR \-\-nover ", " \-\-no\-ver
@@ -186,6 +194,10 @@ repositories into account to resolve package dependencies.  Packages
 specified on the command-line or available as an upgrade
 .RB ( "aur\-sync \-u" ),
 are taken as targets regardless of this setting.
+The same applies to dependencies which are outdated in the local repository,
+unless
+.B \-\-no\-ver
+is specified.
 .
 .TP
 .BI \-\-provides\-from= DIR1,...
@@ -202,6 +214,10 @@ and dependencies are installed according to the order defined in
 Packages specified on the command-line or available as an upgrade
 .RB ( "aur\-sync \-u" ),
 are taken as targets regardless of this setting.
+The same applies to dependencies which are outdated in the local repository,
+unless
+.B \-\-no\-ver
+is specified.
 .
 .SS Database options
 Values for the following options are automatically selected, if a
@@ -494,6 +510,27 @@ mismatches between
 and
 .B PKGBUILD
 files.
+.
+.SS Concurrent processes
+The directory of each package in the queue is locked with
+.BR flock (1)
+before files are inspected, until
+.B aur\-sync
+exits. If a package is locked by another process,
+.B aur\-sync
+and
+.BR aur\-fetch (1)
+print a message and wait. This includes
+.B aur\-fetch
+if it is run from the file manager of
+.BR aur\-view (1)
+for a package in the queue, and
+.B aur\-sync \-\-no\-build
+if another process builds the package. Directories are not locked between separate
+runs of
+.B aur\-view
+and
+.BR aur\-build (1).
 .
 .SH SEE ALSO
 .ad l

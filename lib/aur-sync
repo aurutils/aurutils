@@ -56,7 +56,18 @@ complement() {
     grep -Fxvf "$@" || return $(( $? - 1 ))
 }
 
+# Run a command without the lock files. They stay open, and locked, in aur-sync.
+without_locks() (
+    for fd in "${locks[@]}"; do exec {fd}<&-; done
+    "$@"
+)
+
 trap_exit() {
+    # A daemon started by the viewer may still have the lock files open
+    for fd in "${locks[@]}"; do
+        flock -u "$fd"
+    done
+
     if [[ ! -v AUR_DEBUG ]]; then
         rm -rf -- "$tmp"
     else
@@ -108,7 +119,7 @@ else
     usage
 fi
 
-unset pkg pkg_i repo repo_p ignore_file stdout_file
+unset locks pkg pkg_i repo repo_p ignore_file stdout_file
 while true; do
     case "$1" in
         # sync options
@@ -296,6 +307,9 @@ fi
 msg >&2 'Using [%s] repository' "$db_name"
 
 # Ignores file can be the result of process substitution (#880)
+if [[ $ignore_file ]] && [[ ! -r $ignore_file || -d $ignore_file ]]; then
+    printf >&2 '%s: %s: can not be read, no packages are ignored\n' "$argv0" "$ignore_file"
+fi
 : "${ignore_file=$XDG_CONFIG_HOME/aurutils/sync/ignore}"
 
 if [[ -r $ignore_file ]] && [[ ! -d $ignore_file ]]; then
@@ -370,7 +384,12 @@ aur format -f '%n\t%b\t%v\n' "$tmp"/depends.jsonl | sort -u >"$tmp"/pkginfo
       fi
 
       # Note: this uses pacman's copy of the repo (as used by makepkg -s)
-      cut -f1 "$tmp"/pkginfo | aur repo-filter "${filter_args[@]}" | complement "$tmp"/argv
+      cut -f1 "$tmp"/pkginfo | aur repo-filter "${filter_args[@]}" >"$tmp"/provided
+
+      # Keep targets, and local packages if their version is checked above
+      { cat "$tmp"/argv
+        (( chkver_depth )) && cut -f1 "$tmp"/db_info
+      } | complement - "$tmp"/provided
   fi
 } >"$tmp"/filter
 
@@ -403,6 +422,18 @@ if (( download )); then
 else
     xargs -a "$tmp"/queue stat -- >/dev/null || exit 2 # ensure all directories are available
 fi
+
+# Other processes can not change the package files between the inspection and
+# the end of the build. The locks are taken in the same order by every process,
+# otherwise two of them can wait for each other.
+while read -r pkg; do
+    exec {fd}<"$pkg" || exit
+    if ! flock --nonblock "$fd"; then
+        printf >&2 '%s: %s is currently in use, please wait...\n' "$argv0" "$pkg"
+        flock "$fd" || exit
+    fi
+    locks+=("$fd")
+done < <(LC_ALL=C sort "$tmp"/queue)
 
 # Inspect package files. Build files are not processed before this point: the
 # queue follows from AUR metadata (aur-depends). Dependencies are resolved a
@@ -442,14 +473,13 @@ fi
 # Verify dependency tree (#20). The resulting queue is used for the build.
 # Use pacini to preprocess .SRCINFO to avoid CRLF (#1203)
 if (( graph )); then
-    if ! { while read -r pkg; do
-               [[ $pkg ]] && printf '%s\0' "$pkg/.SRCINFO"
-           done
-         } | xargs -0 cat -- | pacini | aur graph "${graph_args[@]}" REVERSE=1
-    then
+    # One file at a time, as the last line may have no newline
+    xargs -a "$tmp"/queue -d '\n' -I{} pacini {}/.SRCINFO >"$tmp"/srcinfo
+
+    if ! aur graph "${graph_args[@]}" REVERSE=1 <"$tmp"/srcinfo >"$tmp"/graph; then
         printf >&2 '%s: failed to verify dependency graph\n' "$argv0"
         exit 1
-    fi <"$tmp"/queue >"$tmp"/graph
+    fi
 
     # Recompute dependencies to include `provides` (#837)
     if ! tsort < "$tmp"/graph >"$tmp"/queue.graph; then
@@ -510,7 +540,7 @@ elif (( AUR_SYNC_USE_NINJA )); then
     aur sync--ninja "$AURDEST" <"$tmp"/graph.ninja >"$ninja_dir"/build.ninja \
         -- aur build "${build_args[@]}" -d "$db_name" --root "$db_root"
 
-    if NINJA_STATUS='[%s/%t] ' ninja -C "$ninja_dir" -k "$keep_going"; then
+    if NINJA_STATUS='[%s/%t] ' without_locks ninja -C "$ninja_dir" -k "$keep_going"; then
         # Remove ninja directory on successful build
         rm -rf "$ninja_dir"
     else
@@ -536,7 +566,7 @@ else
     if [[ -v stdout_file ]]; then
         cat "$tmp"/queue.realpath >"$stdout_file"
     fi
-    aur build "${build_args[@]}" -a "$tmp"/queue.realpath -d "$db_name" --root "$db_root"
+    without_locks aur build "${build_args[@]}" -a "$tmp"/queue.realpath -d "$db_name" --root "$db_root"
 fi
 
 # vim: set et sw=4 sts=4 ft=sh:

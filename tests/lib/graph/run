@@ -55,6 +55,83 @@ satisfies 2.0-3 'libfoo<2.0-4'
 satisfies 2.0-3 'libfoo<=2.0-3'
 rejects 2.0-3 'libfoo=2.0-4'
 rejects 2.0-3 'libfoo>=2.0-4'
+rejects 2.0-3 'libfoo<2.0-3'
+rejects 2.0-3 'libfoo>2.0-3'
 
 # Unversioned dependency
 satisfies 1:2.0-1 'libfoo'
+
+# Several packages for a dependency: only the first match is printed
+
+# srcinfo PKGBASE [KEY=VALUE...]: print a .SRCINFO of version 1-1
+srcinfo() {
+    printf 'pkgbase = %s\n\tpkgver = 1\n\tpkgrel = 1\n\tarch = any\n' "$1"
+    (( $# == 1 )) || printf '\t%s\n' "${@:2}"
+    printf '\npkgname = %s\n\n' "$1"
+}
+
+# graph PAIR...: standard input results in PAIR (pkgbase:dependency) and
+# loops, in any order
+graph() {
+    local pairs
+
+    pairs=$(aur graph) || return
+    diff -u <(printf '%s\n' "$@" | awk NF | sort) \
+            <(awk '$1 != $2 { print $1 ":" $2 }' <<< "$pairs" | sort -u) >&2
+}
+
+foo=$(srcinfo foo)
+foo_git=$(srcinfo foo-git 'provides = foo=2')
+foo_bin=$(srcinfo foo-bin 'provides = foo')
+
+# A package of that name, then providers, in any order of the input
+for dep in 'foo' 'foo=1'; do
+    app=$(srcinfo app "depends = $dep")
+    graph app:foo <<< "$app"$'\n'"$foo"$'\n'"$foo_git"
+    graph app:foo <<< "$app"$'\n'"$foo_git"$'\n'"$foo"
+done
+app=$(srcinfo app 'depends = foo>=2')
+graph app:foo-git <<< "$app"$'\n'"$foo"$'\n'"$foo_bin"$'\n'"$foo_git"
+graph app:foo-git <<< "$app"$'\n'"$foo_git"$'\n'"$foo_bin"$'\n'"$foo"
+
+# Neither the package nor the provider match
+rc=0
+err=$(aur graph 2>&1 >/dev/null <<< "$app"$'\n'"$foo"$'\n'"$foo_bin") || rc=$?
+[[ $rc == 1 ]]
+[[ $err == 'invalid node: foo 1-1 (required: >=2)' ]]
+
+# Only providers: another repository may have the package
+graph <<< "$app"$'\n'"$foo_bin"
+
+# Two packages which provide and need the same name: no cycle
+{ srcinfo git-git  'provides = git=2' 'makedepends = git'
+  srcinfo git-wd40 'provides = git=2' 'makedepends = git'
+} | graph git-wd40:git-git
+
+# app depends on the split package p-x, and only the section of p-x lists z
+{ srcinfo app 'depends = p-x'
+  srcinfo p; printf 'pkgname = p-x\n\tdepends = z\n\n'
+  srcinfo z
+} | graph app:p app:z
+
+# foo-git provides foo in the section of pkgbase, and lists z in its own section
+{ srcinfo app 'depends = foo'
+  srcinfo foo-git 'provides = foo'; printf '\tdepends = z\n\n'
+  srcinfo z
+} | graph app:foo-git app:z
+
+# The split packages p-x and p-y depend on each other
+{ srcinfo app 'depends = p-x'
+  srcinfo p; printf 'pkgname = p-x\n\tdepends = p-y\n\npkgname = p-y\n\tdepends = p-x\n\n'
+} | graph app:p
+
+# Only the section of p-y lists z: it is not a dependency of app
+{ srcinfo app 'depends = p-x'
+  srcinfo p; printf 'pkgname = p-x\n\npkgname = p-y\n\tdepends = z\n\n'
+  srcinfo z
+} | graph app:p
+
+# aur-graph runs vercmp with the shell: a version is not run as a command
+version='$(echo${IFS}injected>&2)'
+err=$(aur graph 2>&1 >/dev/null <<< "$foo"$'\n'"$(srcinfo app "depends = foo>=$version")") || true
+[[ $err == "invalid node: foo 1-1 (required: >=$version)" ]]

@@ -74,6 +74,17 @@ function print2(str1, str2) {
         printf("%s\t%s\n", str1, str2)
 }
 
+# `depends` set in package() are not needed to build the package, but to install
+# it: add them to the dependencies of pkgbase, which are processed below.
+# section: "pkgname <name>", or "pkgbase <name>" for all packages of a pkgbase
+function add_split_deps(pkgbase, section,    i) {
+    if (seen[pkgbase, section]++)
+        return
+
+    for (i = 1; i <= split_counts[section]; i++)
+        pkg_deps[pkgbase, ++dep_counts[pkgbase]] = split_deps[section, i]
+}
+
 BEGIN {
     DEPENDS = setopt(DEPENDS, 1)
     MAKEDEPENDS = setopt(MAKEDEPENDS, 1)
@@ -91,6 +102,7 @@ $1 == "pkgbase" {
 
     # SRCINFO(5), "Section headers"
     in_split_pkg = 0
+    section = "pkgbase " $3
     delete arch
 
     # track both the pkgbases themselves and their number of deps
@@ -113,9 +125,14 @@ $1 == "arch" {
     arch[$3]
 }
 
-index($1, "depends") == 1 && !in_split_pkg {
+index($1, "depends") == 1 && $3 != "" {
     if (DEPENDS && has_valid_arch($1)) {
-        pkg_deps[pkgbase, ++dep_counts[pkgbase]] = $3
+        if (in_split_pkg) {
+            split_deps[section, ++split_counts[section]] = $3
+            split_deps["pkgbase " pkgbase, ++split_counts["pkgbase " pkgbase]] = $3
+        }
+        else
+            pkg_deps[pkgbase, ++dep_counts[pkgbase]] = $3
     }
 }
 
@@ -142,22 +159,26 @@ index($1, "optdepends") == 1 && !in_split_pkg {
 $1 == "pkgname" {
     # SRCINFO(5), "Section headers"
     in_split_pkg = 1
+    section = "pkgname " $3
 
-    pkg_map[$3] = pkgbase # node
-    ver_map[$3] = full_version()  # weight
+    pkg_map[$3, 0] = pkgbase # node
+    ver_map[$3, 0] = full_version()  # weight
+    section_map[$3, 0] = section
 }
 
 index($1, "provides") == 1 && has_valid_arch($1) {
     split($3, prov, "=")
+    n = ++prov_counts[prov[1]]
 
     # if provider is unversioned, use the package version
     if ("2" in prov)
-        ver_map[prov[1]] = prov[2]
+        ver_map[prov[1], n] = prov[2]
     else
-        ver_map[prov[1]] = full_version()
+        ver_map[prov[1], n] = full_version()
 
     # append node
-    pkg_map[prov[1]] = pkgbase
+    pkg_map[prov[1], n] = pkgbase
+    section_map[prov[1], n] = section
 }
 
 END {
@@ -197,21 +218,30 @@ END {
             else
                 dep_pkgver = "-"
 
-            # only print dependency if it was encountered before
-            if (dep_pkgname in pkg_map == 0)
-                continue
-
-            # run vercmp with provider and versioned dependency
-            if (get_vercmp(ver_map[dep_pkgname], dep_pkgver, dep_op)) {
-                print2(pkgbase, pkg_map[dep_pkgname])
+            # take the package of that name (0), or the first provider with the
+            # required version
+            for (n = 0; n <= prov_counts[dep_pkgname]; n++) {
+                if ((dep_pkgname, n) in pkg_map &&
+                        get_vercmp(ver_map[dep_pkgname, n], dep_pkgver, dep_op)) {
+                    print2(pkgbase, pkg_map[dep_pkgname, n])
+                    add_split_deps(pkgbase, section_map[dep_pkgname, n])
+                    break
+                }
             }
-            else {
+
+            if (n > prov_counts[dep_pkgname] && (dep_pkgname, 0) in pkg_map) {
                 printf("invalid node: %s %s (required: %s%s)\n",
-                       dep_pkgname, ver_map[dep_pkgname], dep_op, dep_pkgver) > "/dev/stderr"
+                       dep_pkgname, ver_map[dep_pkgname, 0], dep_op, dep_pkgver) > "/dev/stderr"
                 close("/dev/stderr")
 
                 # delay mismatches to loop end
                 _vercmp_exit = 1
+            }
+            # only providers: another repository may have the package
+            else if (n > prov_counts[dep_pkgname] && n > 1) {
+                printf("warning: no provider for %s in the input\n",
+                       pkg_deps[pkgbase, dep]) > "/dev/stderr"
+                close("/dev/stderr")
             }
         }
     }

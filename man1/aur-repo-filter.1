@@ -34,6 +34,16 @@ may be any of the following:
 "=", "<", "<=", ">", ">=". See
 .BR pacsift (1)
 for details.
+.PP
+.BR pacsift (1)
+is run with a terminal as standard input. If none is available, for
+example in a
+.BR cron (8)
+job,
+.BR unbuffer (1)
+is required, and
+.B aur\-repo\-filter
+exits with an error without it.
 .
 .SH OPTIONS
 .TP

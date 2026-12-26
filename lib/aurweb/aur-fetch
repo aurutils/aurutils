@@ -19,11 +19,17 @@ warn() {
     printf >&2 "%s: $1" fetch "${@:2}"
 }
 
+# Print the last commit. Its title can contain escape sequences.
+log_head() {
+    command git -C "$1" --no-pager log --pretty=reference -1 | sed 's/[^[:print:]\t]/?/g'
+}
+
 sync_should_merge() {
     local upstream=$1 dest=$2 pkg=$3
 
-    # Check if last upstream commit can be reached from $dest
-    if git merge-base --is-ancestor "$upstream" "$dest"; then
+    # Check if last upstream commit can be reached from $dest. This is also true
+    # after a conflict in git-rebase: run it again, so that git prints an error.
+    if git merge-base --is-ancestor "$upstream" "$dest" && [[ ! $(git ls-files --unmerged) ]]; then
         warn '%s: already up to date\n' "$pkg"
         return 1
     fi
@@ -187,16 +193,26 @@ declare -A is_local_clone
 # mirror are synchronized with `git-fetch`. Secondly, local clones of the miror
 # are created and are updated with `git-fetch` and `git-merge` as usual.
 if (( AUR_FETCH_USE_MIRROR > 0 )); then
-    while IFS=: read -r pkg head; do
-        printf "Cloning into '%s'\n" "$pkg"
-        git -C "$pkg" --no-pager log --pretty=reference -1
+    # The mirror has no packages of other remotes (URL). trurl can change the
+    # spelling of AUR_LOCATION, e.g. remove the default port.
+    aur_url=$(trurl "$AUR_LOCATION/") || exit
+    aur_packages=()
+    for pkg in "${!packages[@]}"; do
+        [[ ${packages[$pkg]} == "$aur_url"* ]] && aur_packages+=("$pkg")
+    done
 
-        results clone "$git_empty_object" "$head" "$PWD"/"$pkg" "$results_file"
+    if (( ${#aur_packages[@]} )); then
+        while IFS=: read -r pkg head; do
+            printf "Cloning into '%s'\n" "$pkg"
+            log_head "$pkg"
 
-        is_local_clone["$pkg"]=$head
-    done < <(aur fetch--mirror --lclone "${!packages[@]}")
+            results clone "$git_empty_object" "$head" "$PWD"/"$pkg" "$results_file"
 
-    wait "$!" || exit
+            is_local_clone["$pkg"]=$head
+        done < <(aur fetch--mirror --lclone "${aur_packages[@]}")
+
+        wait "$!" || exit
+    fi
 fi >&2
 
 
@@ -222,7 +238,7 @@ for pkg in "${!packages[@]}"; do
         head=$(git -C "$pkg" rev-parse --verify HEAD)
 
         if [[ $head ]]; then
-            git -C "$pkg" --no-pager log --pretty=reference -1
+            log_head "$pkg"
         fi
 
         results clone "$git_empty_object" "${head:-$git_empty_object}" "$PWD"/"$pkg" "$results_file"
@@ -230,8 +246,11 @@ for pkg in "${!packages[@]}"; do
     # Update existing git repository
     else
         # Per-package lock
-        exec {fd}< "$pkg"/.git
-        flock --wait 5 "$fd" || exit 1
+        exec {fd}< "$pkg"
+        if ! flock --nonblock "$fd"; then
+            warn '%s is currently in use, please wait...\n' "$pkg"
+            flock "$fd" || exit
+        fi
 
         # Repositories which were not retrieved by aur-fetch. The id depends on
         # the object format, and git ignores attr.tree if it does not resolve.
@@ -302,7 +321,7 @@ for pkg in "${!packages[@]}"; do
             reset)
                 dest=$upstream
 
-                git reset --hard "$dest"
+                git reset --quiet --hard "$dest" && log_head "$pkg"
             ;;
             fetch)
                 dest=$upstream
@@ -315,7 +334,9 @@ for pkg in "${!packages[@]}"; do
 
         results "$pkg_sync" "$orig_head" "$head" "$PWD"/"$pkg" "$results_file"
 
-        exec {fd}<&- # release lock
+        # git-maintenance runs in the background, and has the file open as well
+        flock -u "$fd"
+        exec {fd}<&-
     fi >&2 # print all git output to stderr
 done
 

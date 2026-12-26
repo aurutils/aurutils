@@ -1,0 +1,30 @@
+#!/bin/bash
+# Check the output and exit status of aur-repo-filter.
+#
+# The repository extra has foo 1-1, which provides bar=1.
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+
+mkdir -p "$tmp"/db/{local,sync} "$tmp"/foo-1-1
+printf '%%%s%%\n%s\n\n' FILENAME foo-1-1-any.pkg.tar NAME foo BASE foo VERSION 1-1 \
+    ARCH any PROVIDES bar=1 >"$tmp"/foo-1-1/desc
+bsdtar -czf "$tmp"/db/sync/extra.db -C "$tmp" foo-1-1 || exit
+
+printf '[options]\nDBPath = %s\n' "$tmp"/db >"$tmp"/pacman.conf
+
+# pacsift fails: no repositories
+if echo foo | aur repo-filter --config "$tmp"/pacman.conf --sync 2>/dev/null; then
+    printf >&2 '%s: exit status 0 without repositories\n' "${BASH_SOURCE[0]}"
+    exit 1
+fi
+
+# pacsift needs a terminal or unbuffer
+if ! command -v unbuffer >/dev/null && ! { : </dev/tty; } 2>/dev/null; then
+    printf >&2 '%s: skipped, no terminal available\n' "${BASH_SOURCE[0]}"
+    exit 0
+fi
+
+# baz is not found
+printf '[extra]\nServer = file://%s\n' "$tmp" >>"$tmp"/pacman.conf
+diff -u <(printf '%s\n' bar foo) \
+        <(printf '%s\n' foo bar baz | aur repo-filter --config "$tmp"/pacman.conf --sync)

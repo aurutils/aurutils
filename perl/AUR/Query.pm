@@ -95,14 +95,13 @@ sub query_curl {
     my $child_pid = open(my $fh, "-|", @cmd)
         or croak(AUR::Exception->new(__PACKAGE__ . ": curl: $!", 2));
 
-    my $str = <$fh>;
-    my $multi_line = defined(<$fh>);
+    my ($str, @rest) = <$fh>;  # read everything, or curl blocks on a full pipe
     waitpid($child_pid, 0);
 
     if ($?) {
         croak(AUR::Exception->new(__PACKAGE__ . ": curl failed (exit status " . ($? >> 8) . ")", 2));
     }
-    if ($multi_line) {
+    if (@rest) {
         croak(AUR::Exception->new(__PACKAGE__ . ": response error (multi-line output)", 2));
     }
     return $str;

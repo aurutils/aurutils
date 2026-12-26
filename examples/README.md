@@ -25,6 +25,11 @@ The full version (`epoch:pkgver-pkgrel`) is then compared to the contents of the
 local repository with `aur-vercmp(1)`. If there is an update, the package is
 built with `aur-build(1)`.
 
+If `aur-srcver` fails for a package, the other packages are still built, and the
+exit status is 1. For example, `prepare()` of `paru-git` runs `cargo`, which may
+not be installed if packages are built in a container. `aur-srcver --no-prepare`
+does not run this function. The same applies to `vercmp-devel`.
+
 ## vercmp-devel
 
 A simplified version of `sync-devel` which does only runs `aur-srcver` and
@@ -125,7 +130,8 @@ clients of the local repository.
 Assuming a list of rebuild targets is known, `sync-rebuild` performs the
 following steps:
 
-1. Retrieve all source files with `aur fetch --existing`
+1. Retrieve all source files with `aur fetch --existing`, and inspect them with
+   `aur-view`. With `--no-fetch`, both are skipped.
 2. Retrieve all versions of packages in the local repository
 3. If `pkgver` in `.SRCINFO` matches the local repository version, set `pkgrel`
    in the `PKGBUILD` to the local repository version, incremented by `0.1`.

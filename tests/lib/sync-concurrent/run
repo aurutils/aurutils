@@ -1,0 +1,73 @@
+#!/bin/bash
+# Check that aur-sync locks packages from the inspection until the end of the
+# build, and that aur-fetch waits for a locked package.
+#
+# The AUR lists foo, which depends on bar>=2, and bar 2-1 (see ../sync-view).
+# curl reads this list from a file, and foo and bar are cloned from repositories
+# in a temporary directory.
+if (( EUID == 0 )); then
+    exit 0  # makepkg does not run as root
+fi
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit
+data=$PWD/../sync-view/data
+
+tmp=$(mktemp -d) || exit
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp" || exit
+
+export AURDEST=$tmp/aurdest AUR_LOCATION=file://$tmp/aur
+export XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data XDG_STATE_HOME=$tmp/state
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+unset AUR_QUERY_RPC AUR_SYNC_USE_NINJA AUR_FETCH_USE_MIRROR AUR_REPO AUR_DBROOT AUR_DBEXT
+unset AUR_MAKEPKG AUR_BUILD_PKGLIST AUR_VIEW_DB AUR_CONFIRM_PAGER BUILDDIR PKGDEST PKGEXT
+
+fail() {
+    printf >&2 '%s: %s\n' "${BASH_SOURCE[0]}" "$1"
+    cat >&2 "$tmp"/log
+    exit 1
+}
+
+# --nodeps: bar is not installed
+sync() {
+    aur sync --no-ver --no-provides --no-sync --margs --nodeps \
+        --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf foo >log 2>&1
+}
+
+mkdir -p aur/rpc/v5 repo || exit
+jq -c . "$data"/aur.json >aur/rpc/v5/info || exit
+
+# build() fails if it can lock the directory of the package. An inherited lock
+# file would be unlocked first.
+for pkg in foo-1 bar-2; do
+    git init -q -b master aur/"${pkg%-*}" || exit
+    printf '%s\n' "pkgname=${pkg%-*}" "pkgver=${pkg#*-}" pkgrel=1 'arch=(any)' \
+        'build() { for fd in {3..30}; do flock -u $fd || true; done; ! flock --nonblock "$startdir" true; }' 'package() { :; }' >aur/"${pkg%-*}"/PKGBUILD
+done
+cp "$data"/foo.SRCINFO   aur/foo/.SRCINFO
+cp "$data"/bar-2.SRCINFO aur/bar/.SRCINFO
+for pkg in foo bar; do
+    git -C aur/$pkg add -A &&
+        git -C aur/$pkg -c user.name=test -c user.email=test@localhost commit -q -m "$pkg" || exit
+done
+
+repo-add repo/test.db.tar.gz >log 2>&1 || fail 'repo-add failed'
+printf '[options]\n[test]\nServer = file://%s\n' "$tmp"/repo >pacman.conf
+printf '%s\n' CARCH=x86_64 PKGEXT=.pkg.tar.gz SRCEXT=.src.tar.gz >makepkg.conf
+
+# The viewer succeeds if foo is locked, and fails if it can lock foo itself. It
+# starts a process which is still running after aur-sync, with the lock files open.
+printf '%s\n' 'sleep 10 &' 'flock --nonblock --conflict-exit-code 0 "$AURDEST"/foo false' >viewer
+AUR_PAGER="bash $tmp/viewer" sync ||
+    fail 'packages are not locked during the inspection and the build'
+flock --nonblock "$AURDEST"/foo true || fail 'foo is still locked'
+
+# aur-fetch waits if bar is locked by another process. The repository of bar is
+# only available again after foo was fetched: without waiting, aur-fetch fails.
+exec {fd}<"$AURDEST"/bar
+flock "$fd"
+mv aur/bar aur/bar.moved
+env -C "$AURDEST" aur fetch bar 2>&1 | {
+    grep -q '^fetch: bar is currently in use, please wait' &&
+        env -C "$AURDEST" aur fetch foo && mv aur/bar.moved aur/bar && flock -u "$fd" && cat
+} >log 2>&1
+[[ ${PIPESTATUS[*]} == '0 0' ]] || fail 'aur-fetch did not wait for a locked package'

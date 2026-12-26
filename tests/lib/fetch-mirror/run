@@ -8,9 +8,10 @@ trap 'printf >&2 "%s: failed at line %s\n" "$0" "$LINENO"' ERR
 # Ignore git configuration of the user
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
+# The title of every commit starts with an escape character
 commit() {
     git -C "$tmp"/src -c user.name=test -c user.email=test@localhost \
-        commit --quiet --allow-empty -m "$1"
+        commit --quiet --allow-empty -m $'\e'"$1"
 }
 
 # Add a commit to foo in the mirror
@@ -20,7 +21,12 @@ commit_foo() {
 }
 
 subject() {
-    git -C "$1" log -1 --format=%s
+    git -C "$1" log -1 --format=%s | tr -d '\033'
+}
+
+# The title was printed, without the escape character
+title() {
+    [[ $(<"$tmp"/log) == *"(?$1, "* && $(<"$tmp"/log) != *$'\e'* ]]
 }
 
 # Mirror with one branch for each pkgbase (github.com/archlinux/aur)
@@ -44,9 +50,10 @@ for mode in merge rebase reset; do
 
     # Retrieve new commits to AUR_ROOT, then update the local clone
     aur fetch--mirror foo >/dev/null 2>&1
-    aur fetch --"$mode" foo >/dev/null 2>&1
+    aur fetch --"$mode" foo >"$tmp"/log 2>&1
 
     [[ $(subject foo) == "foo $mode" ]]
+    [[ $mode != reset ]] || title "foo $mode"
 done
 
 # Without a mode, new commits are retrieved but not merged. The results
@@ -61,10 +68,11 @@ aur fetch --results "$tmp"/results foo >/dev/null 2>&1
 # With AUR_FETCH_USE_MIRROR, aur-fetch runs fetch--mirror itself: foo is
 # updated, and bar is cloned.
 commit_foo 'foo mirror'
-AUR_FETCH_USE_MIRROR=1 aur fetch --merge --results "$tmp"/results foo bar >/dev/null 2>&1
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge --results "$tmp"/results foo bar >"$tmp"/log 2>&1
 
 [[ $(subject foo) == 'foo mirror' ]]
 [[ $(subject bar) == 'bar 1' ]]
+title 'bar 1'
 grep -q "^clone:.*:$(git -C "$tmp"/src rev-parse bar):file://$PWD/bar\$" "$tmp"/results
 
 # The mirror is not available, and the list of its packages (remote-pkgbase)
@@ -91,3 +99,24 @@ git -C "$tmp"/mirror.git update-ref "refs/heads/$option" foo
 git -C "$tmp"/mirror.git update-ref refs/heads/-- foo
 AUR_ROOT=$tmp/options aur fetch--mirror "$option" -- foo >/dev/null 2>&1
 [[ ! -e $tmp/options/marker ]]
+
+# A package from another URL with the name of a package in the mirror
+git clone --quiet --bare --branch bar "$tmp"/src "$tmp"/fork/foo
+mkdir "$tmp"/fork/clones
+env -C "$tmp"/fork/clones AUR_FETCH_USE_MIRROR=1 aur fetch "file://$tmp/fork/foo" bar >"$tmp"/log 2>&1
+[[ $(subject "$tmp"/fork/clones/foo) == 'bar 1' ]]
+title 'bar 1'
+[[ $(git -C "$tmp"/fork/clones/foo remote get-url origin) == "file://$tmp/fork/foo" ]]
+[[ $(git -C "$tmp"/fork/clones/bar remote get-url origin) == "$AUR_ROOT" ]]
+
+# Only a package from another URL: the mirror is not used
+env -C "$tmp"/fork AUR_FETCH_USE_MIRROR=1 AUR_MIRROR=file://$tmp/none AUR_ROOT="$tmp"/fork/root \
+    aur fetch "file://$tmp/mirror.git" >/dev/null 2>&1
+
+# The mirror is locked by another process
+commit_foo 'foo wait'
+exec {fd}<"$AUR_ROOT"
+flock "$fd"
+{ sleep 1; flock -u "$fd"; } &
+AUR_FETCH_USE_MIRROR=1 aur fetch --merge foo 2>&1 >/dev/null | grep 'in use, please wait' >/dev/null
+[[ $(subject foo) == 'foo wait' ]]
