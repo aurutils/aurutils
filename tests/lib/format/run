@@ -6,20 +6,16 @@ tests_t=(data/{ascii,depends,meta,none,empty_a,search,utf-8}.json*)
 tests_f=(data/{empty,error}.json)
 
 for t in "${tests_t[@]}"; do
-    # check if correct amount of entries were parsed
-    cnt1=$(aur format -f '%n\n' "$t" | wc -l)
-
     # variable input formats
     u=${t%%.json}
     case ${u##data/} in
-        ascii|depends|search|utf-8|none)
-            cnt2=$(jq < "$t" '.results | length') ;;
+        ascii|depends|search.jsonl|utf-8|none)
+            names='.results[].Name' ;;
         meta|empty_a)
-            cnt2=$(jq < "$t" '. | length') ;;
-        search.jsonl)
-            cnt2=$(jq < "$t" -s 'map(.results | length) | add') ;;
+            names='.[].Name' ;;
     esac
-    [[ $cnt1 == "$cnt2" ]]
+    # check if all entries were parsed
+    diff <(jq -r "$names" "$t") <(aur format -f '%n\n' "$t")
 done
 
 # fields, text, escapes and %% in the format (ascii.json: aurutils-git)

@@ -59,7 +59,8 @@ json_cnt4=$(aur repo-parse -p "$core_files_path" --search 'aaaaaaaa' --json)
 [[ $json_cnt4 == '[]' ]]
 
 # --json output with constrained entries
-aur repo-parse -p "$core_files_path" --json -s '^a' | jq '. | length' >/dev/null
+aur repo-parse -p "$core_files_path" --json -s '^a' |
+    jq -e 'length > 0 and all(.[]; .Name | startswith("a"))' >/dev/null
 
 # --attr arguments
 err=0; aur repo-parse -p "$core_files_path" --attr '' || err=$?
