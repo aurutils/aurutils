@@ -55,6 +55,8 @@ satisfies 2.0-3 'libfoo<2.0-4'
 satisfies 2.0-3 'libfoo<=2.0-3'
 rejects 2.0-3 'libfoo=2.0-4'
 rejects 2.0-3 'libfoo>=2.0-4'
+rejects 2.0-3 'libfoo<2.0-3'
+rejects 2.0-3 'libfoo>2.0-3'
 
 # Unversioned dependency
 satisfies 1:2.0-1 'libfoo'
