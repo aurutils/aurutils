@@ -29,7 +29,7 @@ fail() {
 
 # --nodeps: bar is not installed
 sync() {
-    aur sync --no-ver --no-provides --no-sync --margs --nodeps "$@" \
+    aur sync --no-ver --no-provides --no-sync --margs --nodeps \
         --pacman-conf "$tmp"/pacman.conf --makepkg-conf "$tmp"/makepkg.conf foo >log 2>&1
 }
 
@@ -61,10 +61,13 @@ AUR_PAGER="bash $tmp/viewer" sync ||
     fail 'packages are not locked during the inspection and the build'
 flock --nonblock "$AURDEST"/foo true || fail 'foo is still locked'
 
-# aur-fetch waits if bar is locked by another process, until bar is unlocked here
+# aur-fetch waits if bar is locked by another process. The repository of bar is
+# only available again after foo was fetched: without waiting, aur-fetch fails.
 exec {fd}<"$AURDEST"/bar
 flock "$fd"
+mv aur/bar aur/bar.moved
 env -C "$AURDEST" aur fetch bar 2>&1 | {
-    grep -q '^fetch: bar is currently in use, please wait' && flock -u "$fd" && cat >/dev/null
-}
+    grep -q '^fetch: bar is currently in use, please wait' &&
+        env -C "$AURDEST" aur fetch foo && mv aur/bar.moved aur/bar && flock -u "$fd" && cat
+} >log 2>&1
 [[ ${PIPESTATUS[*]} == '0 0' ]] || fail 'aur-fetch did not wait for a locked package'
