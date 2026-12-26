@@ -34,7 +34,9 @@ shellcheck: aur
 test: aur shellcheck
 # tests which run the source tree's lib/ through `aur`, with AUR_EXEC_PATH
 # and PERL5LIB set here and ~/.config/aurutils/env ignored
-	@set -e; for t in tests/lib/*/run $(ISSUE_OFFLINE:%=tests/issue/%/run); do $(TEST_ENV) "$$t"; done
+	@failed=; for t in tests/lib/*/run $(ISSUE_OFFLINE:%=tests/issue/%/run); do \
+	    $(TEST_ENV) "$$t" || failed="$$failed $$t"; \
+	done; [ -z "$$failed" ] || { printf >&2 'failed: %s\n' $$failed; exit 1; }
 
 # tests which use script paths directly
 	@tests/parseopt-consistency
