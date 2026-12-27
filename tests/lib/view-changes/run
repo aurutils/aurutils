@@ -111,4 +111,4 @@ shown '-package() { foo; }' ||
 # Control characters except tab are replaced, also if git prints colors
 printf '\e\b\r\tfoo\n' >>"$tmp"/foo/PKGBUILD
 commit foo 'control characters' && git -C "$tmp"/foo config color.ui always || exit
-view foo && shown $'+???\tfoo' || fail 'control characters are not replaced'
+view foo && shown $'+\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\tfoo' || fail 'control characters are not replaced'
