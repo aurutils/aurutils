@@ -57,7 +57,7 @@ _aur_build_sync_args=(
 
     # repo-add
     '--no-sync[do not sync the local repository after building]'
-    '--new[only add packages that are not already in the database]'
+    '--new[only add existing packages that are not already in the database]'
     '--prevent-downgrade[do not add packages to the database if a newer version is already present]'
     '(-R --remove)'{-R,--remove}'[remove old package files from disk when updating their entry in the database]'
     '(-v --verify)'{-v,--verify}'[verify the pgp signature of the database before updating]'

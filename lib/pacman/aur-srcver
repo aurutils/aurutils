@@ -10,8 +10,8 @@ shopt -s nullglob
 argv0=srcver
 
 # default arguments
-# XXX: --skipinteg is an optional argument
-makepkg_args=('--nobuild' '--nodeps' '--skipinteg')
+# XXX: --skippgpcheck is an optional argument
+makepkg_args=('--nobuild' '--nodeps' '--skippgpcheck')
 num_procs=$(( "$(nproc)" + 2 ))
 
 args_csv() {

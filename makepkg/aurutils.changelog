@@ -1,7 +1,49 @@
 ## 23.7
 
+* `aur-build`
+  + do not build a package again if its debug package does not exist (#1218)
+  + `--new`: update the entry of a package that is built again
+  + `--pool`: mount the pool with `--chroot`
+  + `--sign`: replace a dangling link with the name of the signature
+  + `--user`: give the user access to the package directory if run as root
+
+* `aur-fetch`
+  + `AUR_FETCH_USE_MIRROR`: only use the mirror for packages from `AUR_LOCATION`
+  + print control characters in the title of the last commit as `�` (U+FFFD)
+  + exit with an error until conflicts are resolved (was: `already up to date`)
+  + wait for other processes using the mirror (was: exit after 5 seconds)
+
+* `aur-query`, `aur-search`, `aur-depends`
+  + do not hang on a large response with multiple lines
+
+* `aur-repo`
+  + `--format`, `--upgrades`: exit with an error if `aur-repo-parse` fails
+
+* `aur-repo-filter`
+  + exit 1 if `pacsift` fails, or if there is no terminal and `unbuffer` is not
+    installed (was: warning)
+
+* `aur-srcver`
+  + verify checksums before `prepare()` and `pkgver()` are run (previous
+    behavior: `--margs --skipinteg`)
+
+* `aur-sync`
+  + exit with an error if `aur-repo-filter` fails, or if a `.SRCINFO` is
+    missing during graph verification
+  + support `.SRCINFO` files without a newline at the end
+  + `--ignore-file`: print a warning if the file can not be read
+
 * `aur-view`
   + print control characters as `�` (U+FFFD, was: `?`)
+  + support directories with a trailing slash
+
+* `examples`
+  + `sync-devel`, `vercmp-devel`: exit 1 if `aur-srcver` fails
+  + `sync-list`: do not overwrite the list
+
+* `tests`
+  + `make test`: run selected offline issue tests and report failed scripts
+  + add `build-pkglist`, `fetch-update` and `repo-filter`
 
 ## 23.6
 

@@ -84,7 +84,9 @@ If this value differs from the repository root (see
 .BR \-\-root )
 symbolic links are maintained, and the root contains links to
 all packages referenced by the repository. This requires a file
-system that supports symbolic links.
+system that supports symbolic links. With
+.BR \-\-chroot ,
+the pool is mounted read-only in the container.
 .
 .TP
 .BR \-f ", " \-\-force
@@ -147,8 +149,12 @@ will instead exit with a diagnostic containing the package paths.
 Run
 .B "makepkg \-od"
 before checking existing packages, effectively running the
+.B prepare()
+and
 .B pkgver()
-function if present. The
+functions if present. With
+.BR \-\-chroot ,
+they are run on the host, and again in the container. The
 .BR \-\-noextract
 option is added to the default
 .BR makepkg (8)
@@ -331,8 +337,12 @@ used by other repositories.
 .
 .TP
 .BR \-\-new
-Only add packages that are not already in the database.
+Only add existing packages that are not already in the database.
 .RB ( repo\-add " " \-n )
+.IP
+The entry of a package that was built, for example with
+.BR \-\-force ,
+is always replaced.
 .
 .TP
 .BR \-\-prevent\-downgrade
@@ -392,7 +402,8 @@ repository. Defaults to
 Compared to
 .BR "makepkg \-\-packagelist" ,
 the default command runs faster by not linting the
-.IR PKGBUILD .
+.IR PKGBUILD ,
+and only prints the debug package if it exists in the local repository.
 .
 .TP
 .B AUR_GPG

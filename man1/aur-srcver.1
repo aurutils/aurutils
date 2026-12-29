@@ -16,7 +16,7 @@ takes source directories and lists the current
 for each
 .IR PKGBUILD .
 This is achieved by running
-.B "makepkg \-\-skipinteg \-od"
+.B "makepkg \-\-skippgpcheck \-od"
 and subsequently sourcing the PKGBUILD. If
 .B makepkg
 fails on a given package, the resulting output is shown on standard error.
@@ -78,7 +78,7 @@ must be supported by this command, as well as
 .IR \-\-nobuild ,
 .IR \-\-nodeps ,
 and
-.IR \-\-skipinteg .
+.IR \-\-skippgpcheck .
 .
 .SH SEE ALSO
 .ad l

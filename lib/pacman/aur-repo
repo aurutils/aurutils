@@ -225,6 +225,7 @@ db_path=$(realpath "${realpath_args[@]}" -- "$db_path") || exit 2
 db_root=$(realpath "${realpath_args[@]}" -- "$db_root") || exit 2
 
 # database operations
+set -o pipefail
 case $mode in
     list|table|json|jsonl)
         aur repo-parse "${parse_args[@]}" -p "$db_path" --"$mode"

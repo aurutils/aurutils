@@ -25,6 +25,11 @@ The full version (`epoch:pkgver-pkgrel`) is then compared to the contents of the
 local repository with `aur-vercmp(1)`. If there is an update, the package is
 built with `aur-build(1)`.
 
+If `aur-srcver` fails for a package, the other packages are still built, and the
+exit status is 1. For example, `prepare()` of `paru-git` runs `cargo`, which may
+not be installed if packages are built in a container. `aur-srcver --no-prepare`
+does not run this function. The same applies to `vercmp-devel`.
+
 ## vercmp-devel
 
 A simplified version of `sync-devel` which does only runs `aur-srcver` and
